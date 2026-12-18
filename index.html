@@ -40,7 +40,8 @@
     #reset-brain { color:#ffe1d9; background:#321914; border-color:rgba(255,142,112,.65) }
     #reset-brain:hover { color:#190906; background:#ff9a7c; border-color:#ff9a7c }
     .style-controls { grid-column:1/-1; padding-top:10px; border-top:1px solid rgba(102,205,229,.14) }
-    .style-entry { display:grid; grid-template-columns:120px minmax(180px,1fr) auto auto; gap:9px; align-items:center }
+    .style-entry { display:grid; grid-template-columns:auto minmax(180px,1fr) auto auto; gap:9px; align-items:center }
+    #style-mode { min-width:112px; padding:0 10px; color:#b9d6df; background:#14242d }
     .style-entry label { color:#9cb3bf; font:9px ui-monospace,monospace; letter-spacing:.12em; text-transform:uppercase }
     .style-entry input { width:100%; min-width:0; min-height:38px; padding:0 11px; border:1px solid rgba(119,215,238,.3); border-radius:5px; color:var(--text); background:#0c1720; font:11px ui-monospace,monospace }
     .style-entry input:focus { outline:1px solid var(--cyan); border-color:var(--cyan) }
@@ -111,12 +112,13 @@
     <button id="reset-brain" type="button" title="清空神經狀態與待播音符">⏹ 靜止歸零</button>
     <div class="style-controls">
       <div class="style-entry">
-        <label for="style-prompt">AI 曲風關鍵字</label>
-        <input id="style-prompt" type="text" maxlength="80" placeholder="賽博龐克、深海療癒、8-bit 遊戲、小提琴古典" aria-label="輸入曲風關鍵字">
-        <button id="apply-style" type="button">✦ 套用 AI 曲風</button>
+        <button id="style-mode" type="button" aria-pressed="false">🎨 曲風模式</button>
+        <input id="style-prompt" type="text" maxlength="500" placeholder="輸入曲風關鍵字（如：小提琴、賽博龐克、深海療癒）..." aria-label="輸入 AI 曲風關鍵字或歌詞">
+        <button id="apply-style" type="button">+ 套用曲風</button>
         <button id="restore-style" type="button" disabled>↺ 還原預設</button>
       </div>
       <p id="style-summary" class="style-summary" role="status" aria-live="polite">目前曲風：自然五聲｜音階 C 大調五聲、triangle 波、低通 10000 Hz、Delay 0.22 s（回授 0.12／濕音 0.08）、LIF 放電率 ×1.00｜預設音色。</p>
+      <p id="lyric-status" class="style-summary" role="status" aria-live="polite"></p>
     </div>
   </section>
   <script src="/synth.js"></script>

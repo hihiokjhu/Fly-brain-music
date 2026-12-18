@@ -23,9 +23,11 @@
     soundMode: document.getElementById("sound-mode"),
     reset: document.getElementById("reset-brain"),
     stylePrompt: document.getElementById("style-prompt"),
+    styleMode: document.getElementById("style-mode"),
     applyStyle: document.getElementById("apply-style"),
     restoreStyle: document.getElementById("restore-style"),
     styleSummary: document.getElementById("style-summary"),
+    lyricStatus: document.getElementById("lyric-status"),
     panel: document.querySelector(".controls"),
     panelToggle: document.getElementById("panel-toggle"),
   };
@@ -97,6 +99,15 @@
   let soundMode = "composer";
   let activeStyle = { ...DEFAULT_SETTINGS.style };
   let styleApplied = false;
+  let inputMode = "style";
+  let singing = false;
+  let speechBusy = false;
+  let lyricLines = [];
+  let lyricIndex = 0;
+  let currentUtterance = null;
+  let speechTriggerTimer = null;
+  let lastSpeechTriggerMs = -Infinity;
+  let speechDucked = false;
   let audioFilter = null;
   let audioDelay = null;
   let audioFeedback = null;
@@ -216,6 +227,14 @@
     return 440 * (2 ** ((midi - 69) / 12));
   }
 
+  function setAudioDucking(ducked) {
+    speechDucked = ducked;
+    if (!audioCtx || !audioMaster) return;
+    const now = audioCtx.currentTime;
+    audioMaster.gain.cancelScheduledValues(now);
+    audioMaster.gain.setTargetAtTime(ducked ? 0.3 : 0.78, now, 0.055);
+  }
+
   function initializeAudioGraph() {
     if (audioFilter) return;
     audioFilter = audioCtx.createBiquadFilter();
@@ -226,7 +245,7 @@
     audioCompressor = audioCtx.createDynamicsCompressor();
     audioFilter.type = "lowpass";
     audioFilter.Q.value = 0.7;
-    audioMaster.gain.value = 0.78;
+    audioMaster.gain.value = speechDucked ? 0.3 : 0.78;
     audioCompressor.threshold.value = -16;
     audioCompressor.knee.value = 12;
     audioCompressor.ratio.value = 3;
@@ -294,8 +313,147 @@
     ui.restoreStyle.disabled = false;
   }
 
+  function updateTextModeUi() {
+    const lyricMode = inputMode === "lyrics";
+    ui.styleMode.textContent = lyricMode ? "🎤 歌詞模式" : "🎨 曲風模式";
+    ui.styleMode.setAttribute("aria-pressed", String(lyricMode));
+    ui.stylePrompt.placeholder = lyricMode
+      ? "輸入歌詞（如：果蠅大腦正在唱歌、自由發揮）..."
+      : "輸入曲風關鍵字（如：小提琴、賽博龐克、深海療癒）...";
+    ui.stylePrompt.setAttribute("aria-label", lyricMode ? "輸入要演唱的歌詞" : "輸入 AI 曲風關鍵字");
+    ui.applyStyle.textContent = lyricMode ? (singing ? "⏹ 停止演唱" : "▶ 開始演唱") : "+ 套用曲風";
+    ui.styleSummary.hidden = lyricMode;
+    ui.lyricStatus.hidden = !lyricMode;
+  }
+
+  function splitLyrics(text) {
+    return text.split(/[\s,，、。.!！?？；;：:\n\r]+/u).map(part => part.trim()).filter(Boolean);
+  }
+
+  function speechLanguage(text) {
+    return /[\u3400-\u9fff]/u.test(text) ? "zh-TW" : /[A-Za-z]/.test(text) ? "en-US" : "zh-TW";
+  }
+
+  function speakNextPhrase(node = null) {
+    if (!singing || speechBusy || !lyricLines.length) return;
+    const SpeechUtterance = window.SpeechSynthesisUtterance;
+    const synth = window.speechSynthesis;
+    if (typeof SpeechUtterance !== "function" || !synth) {
+      ui.lyricStatus.textContent = "此瀏覽器不支援 Web Speech API。";
+      stopSinging(false);
+      return;
+    }
+    const phrase = lyricLines[lyricIndex % lyricLines.length];
+    lyricIndex++;
+    const utterance = new SpeechUtterance(phrase);
+    const strength = node ? node.strength : 2;
+    utterance.lang = speechLanguage(phrase);
+    utterance.pitch = Math.max(0.75, Math.min(1.35, 0.82 + Math.log1p(strength) * 0.16));
+    utterance.rate = Math.max(0.75, Math.min(1.3, 0.78 + Math.log1p(strength) * 0.11));
+    utterance.volume = 1;
+    speechBusy = true;
+    currentUtterance = utterance;
+    lastSpeechTriggerMs = performance.now();
+    utterance.onstart = () => {
+      if (currentUtterance !== utterance) return;
+      setAudioDucking(true);
+      ui.lyricStatus.textContent = `演唱中（${utterance.lang}）：${phrase}`;
+    };
+    utterance.onend = () => {
+      if (currentUtterance !== utterance) return;
+      currentUtterance = null;
+      speechBusy = false;
+      setAudioDucking(false);
+      if (singing) ui.lyricStatus.textContent = `已唱完：「${phrase}」— 等待下一次放電／拍點`;
+    };
+    utterance.onerror = event => {
+      if (currentUtterance !== utterance) return;
+      currentUtterance = null;
+      speechBusy = false;
+      setAudioDucking(false);
+      if (event.error !== "canceled") ui.lyricStatus.textContent = "語音播放失敗，請確認瀏覽器語音設定。";
+    };
+    try {
+      synth.speak(utterance);
+    } catch (error) {
+      currentUtterance = null;
+      speechBusy = false;
+      setAudioDucking(false);
+      ui.lyricStatus.textContent = "語音播放失敗，請確認瀏覽器語音設定。";
+      console.warn("Speech synthesis failed:", error);
+    }
+  }
+
+  function queueLyricPhrase(node = null, audioTime = null) {
+    if (!singing || speechBusy || speechTriggerTimer !== null) return;
+    if (performance.now() - lastSpeechTriggerMs < 260) return;
+    let delayMs = 0;
+    if (audioCtx && audioCtx.state === "running") {
+      const targetTime = audioTime ?? quantizedAudioTime().time;
+      delayMs = Math.max(0, (targetTime - audioCtx.currentTime) * 1000);
+    }
+    speechTriggerTimer = window.setTimeout(() => {
+      speechTriggerTimer = null;
+      speakNextPhrase(node);
+    }, delayMs);
+  }
+
+  function triggerLyricForSpike(node) {
+    if (!singing || !(isHighOrder(node) || node.kind === "input" || node.strength >= 5)) return;
+    queueLyricPhrase(node);
+  }
+
+  function startSinging() {
+    const synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== "function") {
+      ui.lyricStatus.textContent = "此瀏覽器不支援 Web Speech API。";
+      return;
+    }
+    const phrases = splitLyrics(ui.stylePrompt.value);
+    if (!phrases.length) {
+      ui.lyricStatus.textContent = "請先輸入一段歌詞。";
+      ui.stylePrompt.focus();
+      return;
+    }
+    lyricLines = phrases;
+    lyricIndex = 0;
+    singing = true;
+    speechBusy = false;
+    ui.restoreStyle.disabled = false;
+    updateTextModeUi();
+    ui.lyricStatus.textContent = "歌詞已就緒，跟隨神經放電與節拍演唱。";
+    startAudio();
+    speakNextPhrase(null); // Speak the first phrase within the user click gesture.
+  }
+
+  function stopSinging(showStatus = true) {
+    singing = false;
+    if (speechTriggerTimer !== null) window.clearTimeout(speechTriggerTimer);
+    speechTriggerTimer = null;
+    currentUtterance = null;
+    speechBusy = false;
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    setAudioDucking(false);
+    updateTextModeUi();
+    ui.restoreStyle.disabled = !styleApplied;
+    if (showStatus) ui.lyricStatus.textContent = "演唱已停止。";
+  }
+
+  function toggleTextMode() {
+    if (singing) stopSinging(false);
+    inputMode = inputMode === "style" ? "lyrics" : "style";
+    updateTextModeUi();
+  }
+
+  function handleTextAction() {
+    if (inputMode === "style") applyStyleKeyword();
+    else if (singing) stopSinging();
+    else startSinging();
+  }
+
   function restoreDefaultStyle() {
-    if (!styleApplied) return;
+    if (!styleApplied && !singing) return;
+    stopSinging(false);
     fadeVoicesOut(0.075);
     ui.stylePrompt.value = "";
     ui.scale.value = DEFAULT_SETTINGS.scale;
@@ -303,6 +461,7 @@
     ui.bpmValue.textContent = String(DEFAULT_SETTINGS.bpm);
     applyAudioStyle({ ...DEFAULT_SETTINGS.style }, true);
     ui.styleSummary.textContent = DEFAULT_SETTINGS.summary;
+    ui.lyricStatus.textContent = "已停止演唱並還原預設音色。";
     styleApplied = false;
     ui.restoreStyle.disabled = true;
     chordIndex = 0;
@@ -552,6 +711,7 @@
     while (audioClockOrigin + nextGridIndex * step <= horizon) {
       const time = audioClockOrigin + nextGridIndex * step;
       const inBar = nextGridIndex % 16;
+      if (running && singing && nextGridIndex % 4 === 0) queueLyricPhrase(null, time);
       if (soundMode === "composer" && inBar === 0) {
         if (running && autoGroove && nodes.length) {
           const controllers = nodes.filter(isHighOrder);
@@ -707,6 +867,7 @@
     node.spikeIndex++;
     spikeTotal++;
     ui.spikeCount.textContent = String(spikeTotal);
+    triggerLyricForSpike(node);
     const outgoing = outgoingById.get(node.id) || [];
     if (outgoing.length) {
       const total = outgoing.reduce((sum, edge) => sum + edge.weight, 0) || 1;
@@ -880,10 +1041,11 @@
     ui.autoGroove.setAttribute("aria-pressed", String(autoGroove));
     ui.autoGroove.textContent = `Auto-Groove ${autoGroove ? "ON" : "OFF"}`;
   });
-  ui.applyStyle.addEventListener("click", applyStyleKeyword);
+  ui.styleMode.addEventListener("click", toggleStyleInputMode);
+  ui.applyStyle.addEventListener("click", handleTextAction);
   ui.restoreStyle.addEventListener("click", restoreDefaultStyle);
   ui.stylePrompt.addEventListener("keydown", event => {
-    if (event.key === "Enter") applyStyleKeyword();
+    if (event.key === "Enter") handleTextAction();
   });
   ui.soundMode.addEventListener("click", () => {
     setSoundMode(soundMode === "composer" ? "raw" : "composer");
@@ -905,6 +1067,7 @@
     finally { ui.refresh.disabled = false; }
   });
 
+  updateTextModeUi();
   window.addEventListener("resize", resize);
   resize();
   fetchNetwork();
