@@ -42,13 +42,11 @@
     .style-controls { grid-column:1/-1; padding-top:10px; border-top:1px solid rgba(102,205,229,.14) }
     .style-entry { display:grid; grid-template-columns:auto minmax(180px,1fr) auto auto auto; gap:9px; align-items:center }
     #style-mode { min-width:112px; padding:0 10px; color:#b9d6df; background:#14242d }
+    .suno-export { margin-top:8px; min-height:32px; padding:0 12px; color:#c9e8ff; background:#111d2a; border-color:rgba(104,229,255,.28); font-size:10px }
+    .suno-export:hover { color:#061016; background:var(--cyan) }
     .style-entry label { color:#9cb3bf; font:9px ui-monospace,monospace; letter-spacing:.12em; text-transform:uppercase }
-    .style-entry input { width:100%; min-width:0; min-height:38px; padding:0 11px; border:1px solid rgba(119,215,238,.3); border-radius:5px; color:var(--text); background:#0c1720; font:11px ui-monospace,monospace }
-    .style-entry input:focus { outline:1px solid var(--cyan); border-color:var(--cyan) }
-    .lyric-counter { color:#88a9b8; font:10px ui-monospace,monospace; white-space:nowrap; text-align:center }
-    .lyrics-display { display:flex; justify-content:center; align-items:center; gap:6px; min-height:42px; margin-top:8px; padding:4px 8px; overflow-x:auto; border:1px solid rgba(119,215,238,.14); border-radius:5px; background:rgba(4,10,16,.6) }
-    .lyric-char { min-width:25px; padding:4px 5px; border-radius:4px; color:#9db7c3; text-align:center; font:600 18px/1.2 ui-monospace,monospace; transition:color .12s,background .12s,transform .12s,text-shadow .12s }
-    .lyric-char.is-active { color:#fff5bf; background:rgba(255,220,112,.18); text-shadow:0 0 12px rgba(255,220,112,.9); transform:scale(1.28) }
+    .style-entry input,.style-entry textarea { width:100%; min-width:0; min-height:38px; padding:0 11px; border:1px solid rgba(119,215,238,.3); border-radius:5px; color:var(--text); background:#0c1720; font:11px ui-monospace,monospace; resize:vertical; max-height:16vh; line-height:1.4 }
+    .style-entry input:focus,.style-entry textarea:focus { outline:1px solid var(--cyan); border-color:var(--cyan) }
     #restore-style { color:#bac9d0; background:#17232b; border-color:rgba(143,174,188,.28) }
     #restore-style:enabled { color:#d7e9ee; border-color:rgba(143,220,230,.55) }
     #restore-style:disabled { opacity:.42; cursor:not-allowed }
@@ -62,7 +60,7 @@
     .corner { position:fixed; z-index:1; bottom:29px; color:#496272; font:9px ui-monospace,monospace; letter-spacing:.12em }
     .corner.left { left:24px }.corner.right { right:24px; text-align:right }
     @media(max-width:1150px) and (min-width:721px) { .controls{grid-template-columns:auto minmax(135px,1fr) minmax(125px,.9fr) minmax(105px,.7fr)} }
-    @media(max-width:720px) { .topbar{top:14px;left:15px;right:15px}.telemetry{gap:5px}.badge{padding:7px 8px;font-size:9px}#status{max-width:min(50vw,230px)}.subtitle{max-width:220px}.controls{grid-template-columns:1fr 1fr;gap:12px;bottom:12px;max-height:28vh;max-height:28dvh;padding:12px 12px 32px}.console-head{top:-12px;margin:-12px -12px 3px;padding:7px 12px}.actions{grid-column:1/-1;justify-content:stretch}.actions button{flex:1}#sound-mode{min-width:0}.style-entry{grid-template-columns:1fr 1fr}.style-entry input,.lyric-counter,.lyrics-display{grid-column:1/-1}.style-entry button{padding:0 9px;font-size:10px}.hint{font-size:9px}.corner{display:none}.controls.is-collapsed{padding:8px 12px}.controls.is-collapsed .console-head{margin:-8px -12px;padding:0 12px} }
+    @media(max-width:720px) { .topbar{top:14px;left:15px;right:15px}.telemetry{gap:5px}.badge{padding:7px 8px;font-size:9px}#status{max-width:min(50vw,230px)}.subtitle{max-width:220px}.controls{grid-template-columns:1fr 1fr;gap:12px;bottom:12px;max-height:28vh;max-height:28dvh;padding:12px 12px 32px}.console-head{top:-12px;margin:-12px -12px 3px;padding:7px 12px}.actions{grid-column:1/-1;justify-content:stretch}.actions button{flex:1}#sound-mode{min-width:0}.style-entry{grid-template-columns:1fr 1fr}.style-entry input,.style-entry textarea{grid-column:1/-1}.style-entry button{padding:0 9px;font-size:10px}.hint{font-size:9px}.corner{display:none}.controls.is-collapsed{padding:8px 12px}.controls.is-collapsed .console-head{margin:-8px -12px;padding:0 12px} }
     @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important;transition:none!important } }
   </style>
 </head>
@@ -117,14 +115,12 @@
     <div class="style-controls">
       <div class="style-entry">
         <button id="style-mode" type="button" aria-pressed="false">🎨 曲風模式</button>
-        <input id="style-prompt" type="text" maxlength="12" placeholder="輸入曲風關鍵字（如：小提琴、賽博龐克、深海療癒）..." aria-label="輸入 AI 曲風關鍵字或歌詞">
-        <span id="lyric-counter" class="lyric-counter" hidden>0 / 12 字</span>
+        <textarea id="style-prompt" rows="2" placeholder="輸入曲風關鍵字（如：小提琴、賽博龐克、深海療癒）..." aria-label="輸入 AI 曲風關鍵字或歌詞"></textarea>
         <button id="apply-style" type="button">+ 套用曲風</button>
         <button id="restore-style" type="button" disabled>↺ 還原預設</button>
       </div>
-      <div id="lyrics-display" class="lyrics-display" aria-label="逐字歌詞提詞區" hidden></div>
+      <button id="suno-export" class="suno-export" type="button">🔗 用 Suno AI 生成真人版</button>
       <p id="style-summary" class="style-summary" role="status" aria-live="polite">目前曲風：自然五聲｜音階 C 大調五聲、triangle 波、低通 10000 Hz、Delay 0.22 s（回授 0.12／濕音 0.08）、LIF 放電率 ×1.00｜預設音色。</p>
-      <p id="lyric-status" class="style-summary" role="status" aria-live="polite"></p>
     </div>
   </section>
   <script src="/synth.js"></script>

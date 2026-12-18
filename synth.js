@@ -23,13 +23,11 @@
     soundMode: document.getElementById("sound-mode"),
     reset: document.getElementById("reset-brain"),
     stylePrompt: document.getElementById("style-prompt"),
-    lyricCounter: document.getElementById("lyric-counter"),
-    lyricsDisplay: document.getElementById("lyrics-display"),
+    sunoExport: document.getElementById("suno-export"),
     styleMode: document.getElementById("style-mode"),
     applyStyle: document.getElementById("apply-style"),
     restoreStyle: document.getElementById("restore-style"),
     styleSummary: document.getElementById("style-summary"),
-    lyricStatus: document.getElementById("lyric-status"),
     panel: document.querySelector(".controls"),
     panelToggle: document.getElementById("panel-toggle"),
   };
@@ -51,7 +49,7 @@
     mixolydian: [0, 2, 4, 5, 7, 9, 10],
   };
   const STYLE_PRESETS = {
-    violin: { name: "柔和弦樂和弦伴奏", instrument: "pad", scale: "chordPent", waveform: "triangle", cutoff: 2200, delay: 0.42, feedback: 0.3, wet: 0.24, firingRate: 0.95, detail: "低八度三角波弦樂和弦鋪底・女高音共振峰主唱" },
+    violin: { name: "柔和弦樂和弦伴奏", instrument: "pad", scale: "chordPent", waveform: "triangle", cutoff: 2200, delay: 0.42, feedback: 0.3, wet: 0.24, firingRate: 0.95, detail: "低八度三角波弦樂和弦鋪底" },
     cyberpunk: { name: "Cyberpunk 電子", scale: "minorPent", waveform: "sawtooth", cutoff: 3800, delay: 0.18, feedback: 0.28, wet: 0.18, firingRate: 1.16, detail: "小調五聲・鋸齒波・較亮低通・短回聲・放電 ×1.16" },
     ambient: { name: "Ambient 深海療癒", scale: "chordPent", waveform: "sine", cutoff: 1500, delay: 0.54, feedback: 0.32, wet: 0.25, firingRate: 0.65, detail: "和弦五聲・正弦波・柔和低通・長回聲・放電 ×0.65" },
     game8bit: { name: "8-bit 復古遊戲", scale: "chiptune", waveform: "square", cutoff: 7500, delay: 0.12, feedback: 0.18, wet: 0.1, firingRate: 1.05, detail: "遊戲五聲・方波・明亮濾波・短回聲・放電 ×1.05" },
@@ -75,7 +73,6 @@
   const nodes = [];
   const edges = [];
   const photons = [];
-  const sopranoVoiceNodes = new Set();
   const nodeById = new Map();
   const outgoingById = new Map();
   const dust = Array.from({ length: 95 }, (_, i) => ({
@@ -103,20 +100,12 @@
   let activeStyle = { ...DEFAULT_SETTINGS.style };
   let styleApplied = false;
   let inputMode = "style";
-  let singing = false;
-  let lyricCharacters = [];
-  let lyricIndex = 0;
-  let lastSopranoBeatIndex = -1;
-  let lyricHighlightTimer = null;
-  let voiceDucked = false;
   let audioFilter = null;
   let audioDelay = null;
   let audioFeedback = null;
   let audioWet = null;
   let audioMaster = null;
   let audioCompressor = null;
-  let sopranoCompressor = null;
-  let sopranoNoiseBuffer = null;
   let effectRestoreTimer = null;
   const pendingInjections = [];
   let running = true;
@@ -246,52 +235,20 @@
   function midiToFrequency(midi) {
     return 440 * (2 ** ((midi - 69) / 12));
   }
-
-  function setAudioDucking(ducked) {
-    voiceDucked = ducked;
-    if (!audioCtx || !audioMaster) return;
-    const now = audioCtx.currentTime;
-    audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(ducked ? 0.25 : 0.78, now, 0.055);
-  }
-
   function initializeAudioGraph() {
     if (audioFilter) return;
-    audioFilter = audioCtx.createBiquadFilter();
-    audioDelay = audioCtx.createDelay(1.5);
-    audioFeedback = audioCtx.createGain();
-    audioWet = audioCtx.createGain();
-    audioMaster = audioCtx.createGain();
-    audioCompressor = audioCtx.createDynamicsCompressor();
-    sopranoCompressor = audioCtx.createDynamicsCompressor();
-    const noiseLength = Math.floor(audioCtx.sampleRate * 0.06);
-    sopranoNoiseBuffer = audioCtx.createBuffer(1, noiseLength, audioCtx.sampleRate);
-    const noiseData = sopranoNoiseBuffer.getChannelData(0);
-    for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
-    audioFilter.type = "lowpass";
-    audioFilter.Q.value = 0.7;
-    audioMaster.gain.value = voiceDucked ? 0.25 : 0.78;
-    audioCompressor.threshold.value = -16;
-    audioCompressor.knee.value = 12;
-    audioCompressor.ratio.value = 3;
-    audioCompressor.attack.value = 0.004;
-    audioCompressor.release.value = 0.18;
-    sopranoCompressor.threshold.value = -12;
-    sopranoCompressor.knee.value = 18;
-    sopranoCompressor.ratio.value = 6;
-    sopranoCompressor.attack.value = 0.003;
-    sopranoCompressor.release.value = 0.2;
-    audioFilter.connect(audioMaster);
-    audioFilter.connect(audioDelay);
-    audioDelay.connect(audioFeedback);
-    audioFeedback.connect(audioDelay);
-    audioDelay.connect(audioWet);
-    audioWet.connect(audioMaster);
-    audioMaster.connect(audioCompressor);
-    sopranoCompressor.connect(audioCompressor);
-    audioCompressor.connect(audioCtx.destination);
+    audioFilter = audioCtx.createBiquadFilter(); audioDelay = audioCtx.createDelay(1.5);
+    audioFeedback = audioCtx.createGain(); audioWet = audioCtx.createGain();
+    audioMaster = audioCtx.createGain(); audioCompressor = audioCtx.createDynamicsCompressor();
+    audioFilter.type = "lowpass"; audioFilter.Q.value = 0.7; audioMaster.gain.value = 0.78;
+    audioCompressor.threshold.value = -16; audioCompressor.knee.value = 12;
+    audioCompressor.ratio.value = 3; audioCompressor.attack.value = 0.004; audioCompressor.release.value = 0.18;
+    audioFilter.connect(audioMaster); audioFilter.connect(audioDelay); audioDelay.connect(audioFeedback);
+    audioFeedback.connect(audioDelay); audioDelay.connect(audioWet); audioWet.connect(audioMaster);
+    audioMaster.connect(audioCompressor); audioCompressor.connect(audioCtx.destination);
     applyAudioStyle(activeStyle, false);
   }
+
 
   function applyAudioStyle(style, transition = true) {
     activeStyle = { ...style };
@@ -308,7 +265,7 @@
       audioWet.gain.setTargetAtTime(activeStyle.wet, now, smooth);
     }
     const scaleNames = { chordPent: "和弦五聲", majorPent: "大調五聲", minorPent: "小調五聲", chiptune: "晶片遊戲五聲", phrygian: "弗里吉亞", mixolydian: "Mixolydian" };
-    const waveformText = activeStyle.instrument === "pad" ? "柔和 triangle／sine 和弦伴奏＋女高音主唱" : `${activeStyle.waveform} 波`;
+    const waveformText = activeStyle.instrument === "pad" ? "柔和和弦伴奏" : `${activeStyle.waveform} 波`;
     ui.styleSummary.textContent = `目前曲風：${activeStyle.name}｜音階 ${scaleNames[activeStyle.scale] || activeStyle.scale}、${waveformText}、低通 ${activeStyle.cutoff} Hz、Delay ${activeStyle.delay.toFixed(2)} s（回授 ${activeStyle.feedback.toFixed(2)}／濕音 ${activeStyle.wet.toFixed(2)}）、LIF 放電率 ×${activeStyle.firingRate.toFixed(2)}｜本地關鍵字映射，不呼叫外部 AI API。`;
   }
 
@@ -343,151 +300,67 @@
     styleApplied = true;
     ui.restoreStyle.disabled = false;
   }
-
-  function splitGraphemes(text) {
-    if (typeof Intl.Segmenter === "function") {
-      return [...new Intl.Segmenter("zh-TW", { granularity: "grapheme" }).segment(text)].map(part => part.segment);
-    }
-    return Array.from(text);
-  }
-
-  function updateLyricCounter() {
-    const count = splitGraphemes(ui.stylePrompt.value).length;
-    ui.lyricCounter.textContent = `${count} / 12 字`;
-    ui.lyricCounter.hidden = inputMode !== "lyrics";
-  }
-
-  function refreshLyricsDisplay(activeIndex = -1) {
-    const characters = splitGraphemes(ui.stylePrompt.value).slice(0, 12);
-    ui.lyricsDisplay.replaceChildren();
-    characters.forEach((character, index) => {
-      const span = document.createElement("span");
-      span.className = "lyric-char";
-      span.textContent = character;
-      if (index === activeIndex) span.classList.add("is-active");
-      ui.lyricsDisplay.appendChild(span);
-    });
-    ui.lyricsDisplay.hidden = inputMode !== "lyrics" || characters.length === 0;
-  }
-
-  function highlightLyric(index) {
-    [...ui.lyricsDisplay.children].forEach((element, charIndex) => {
-      element.classList.toggle("is-active", charIndex === index);
-    });
-  }
-
-  function updateLyricsInput() {
-    const characters = splitGraphemes(ui.stylePrompt.value);
-    if (inputMode === "lyrics" && characters.length > 12) {
-      ui.stylePrompt.value = characters.slice(0, 12).join("");
-    }
-    updateLyricCounter();
-    refreshLyricsDisplay();
-  }
-
   function updateTextModeUi() {
-    const lyricMode = inputMode === "lyrics";
-    if (lyricMode && splitGraphemes(ui.stylePrompt.value).length > 12) {
-      ui.stylePrompt.value = splitGraphemes(ui.stylePrompt.value).slice(0, 12).join("");
-    }
-    ui.stylePrompt.maxLength = lyricMode ? 12 : 2000;
-    ui.stylePrompt.disabled = singing;
-    ui.styleMode.textContent = lyricMode ? "🎤 歌詞模式" : "🎨 曲風模式";
-    ui.styleMode.setAttribute("aria-pressed", String(lyricMode));
-    ui.stylePrompt.placeholder = lyricMode
-      ? "最多 12 字：逐字踩拍演唱..."
-      : "輸入曲風關鍵字（如：小提琴、賽博龐克、深海療癒）...";
-    ui.stylePrompt.setAttribute("aria-label", lyricMode ? "輸入最多 12 字的歌詞" : "輸入 AI 曲風關鍵字");
-    ui.applyStyle.textContent = lyricMode ? (singing ? "⏹ 停止演唱" : "▶ 開始演唱") : "+ 套用曲風";
-    ui.styleSummary.hidden = lyricMode;
-    ui.lyricStatus.hidden = !lyricMode;
-    updateLyricCounter();
-    refreshLyricsDisplay();
+    const lyricsMode=inputMode==="lyrics"; ui.stylePrompt.disabled=false;
+    ui.styleMode.textContent=lyricsMode?"🎤 歌詞模式":"🎨 曲風模式"; ui.styleMode.setAttribute("aria-pressed",String(lyricsMode));
+    ui.stylePrompt.placeholder=lyricsMode?"輸入歌詞，將隨提示詞一同匯出至 Suno...":"輸入曲風關鍵字（如：小提琴、賽博龐克、深海療癒）...";
+    ui.stylePrompt.setAttribute("aria-label",lyricsMode?"輸入歌詞供 Suno 匯出":"輸入 AI 曲風關鍵字");
+    ui.applyStyle.hidden=lyricsMode;
+    if(lyricsMode) ui.styleSummary.textContent="歌詞模式：輸入歌詞後按「用 Suno AI 生成真人版」複製提示詞.";
+    else applyAudioStyle(activeStyle,false);
   }
 
-  function startSinging() {
-    const characters = splitGraphemes(ui.stylePrompt.value).slice(0, 12);
-    if (!characters.length) {
-      ui.lyricStatus.textContent = "請先輸入最多 12 個字的歌詞。";
-      ui.stylePrompt.focus();
-      return;
-    }
-    singing = true;
-    lyricCharacters = characters;
-    lyricIndex = 0;
-    lastSopranoBeatIndex = -1;
-    fadeVoicesOut(0.035);
-    ui.restoreStyle.disabled = false;
-    startAudio();
-    if (!audioCtx || !audioCompressor) {
-      singing = false;
-      updateTextModeUi();
-      ui.restoreStyle.disabled = !styleApplied;
-      ui.lyricStatus.textContent = "音訊裝置無法啟動，請檢查瀏覽器音訊權限。";
-      return;
-    }
-    updateTextModeUi();
-    setAudioDucking(true);
-    refreshLyricsDisplay(-1);
-    ui.lyricStatus.textContent = "女高音已就緒：點擊神經元，逐拍唱出歌詞。";
-  }
+  async function exportSunoPrompt() {
+    const defaultLyrics = "果蠅神經閃爍，微光穿越深海，突觸化作旋律，飛向黎明之外";
+    const enteredLyrics = inputMode === "lyrics" ? ui.stylePrompt.value.trim() : "";
+    const lyrics = enteredLyrics || defaultLyrics;
+    const activeNodes = nodes
+      .map(node => ({ node, activity: Math.max(node.current, node.v, node.flash) }))
+      .filter(item => item.activity > 0.15)
+      .sort((a, b) => b.activity - a.activity);
+    const activeLabels = activeNodes.slice(0, 4).map(item => item.node.label).join(", ") || "resting, ready to fire";
+    const scaleName = ui.scale.selectedOptions[0]?.textContent?.trim() || "C major pentatonic";
+    const bpm = Math.round(Number(ui.bpm.value) || 110);
+    const styleName = String(activeStyle.name || "").toLowerCase();
+    const genreTag = styleName.includes("cyberpunk") ? "cyberpunk synthwave" : styleName.includes("jazz") ? "lounge jazz" : styleName.includes("lofi") ? "lo-fi chill" : styleName.includes("8-bit") ? "retro 8-bit game music" : styleName.includes("tense") ? "suspenseful sci-fi electronic" : styleName.includes("弦樂") || styleName.includes("violin") ? "cinematic classical strings" : "ambient electronic";
+    const tags = `Expressive Female Vocal, lyrical lead, soft piano and gentle string pad accompaniment, ${genreTag}, neural network inspired, pentatonic melody (${scaleName}), ${bpm} BPM, warm cinematic sound`;
+    const prompt = `Style of Music: ${tags}\n\nLyrics (Traditional Chinese):\n${lyrics}\n\nCreative direction: Inspired by a living fruit-fly neural network. Current network activity: ${activeNodes.length} active neurons of ${nodes.length}; cumulative spikes ${spikeTotal}; most active neurons: ${activeLabels}. Translate the pulsing activity into a lyrical, elegant vocal melody with a calm, spacious accompaniment.`;
 
-  function stopSinging(showStatus = true) {
-    singing = false;
-    lastSopranoBeatIndex = -1;
-    if (lyricHighlightTimer !== null) window.clearTimeout(lyricHighlightTimer);
-    lyricHighlightTimer = null;
-    if (audioCtx) {
-      const now = audioCtx.currentTime;
-      for (const voice of [...sopranoVoiceNodes]) {
-        voice.gain.gain.cancelScheduledValues(now);
-        voice.gain.gain.setTargetAtTime(0.0001, now, 0.008);
-        for (const source of voice.oscillators) {
-          try { source.stop(now + 0.04); } catch (_) { /* Source may already be stopping. */ }
-        }
+    // Open synchronously within the click gesture so popup blockers permit the new tab.
+    window.open("https://suno.com", "_blank", "noopener,noreferrer");
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(prompt);
+        copied = true;
       }
+    } catch (_) { /* Fall back to the legacy clipboard path below. */ }
+    if (!copied) {
+      const helper = document.createElement("textarea");
+      helper.value = prompt;
+      helper.setAttribute("readonly", "");
+      helper.style.position = "fixed";
+      helper.style.opacity = "0";
+      document.body.appendChild(helper);
+      helper.select();
+      try { copied = document.execCommand("copy"); } catch (_) { copied = false; }
+      helper.remove();
     }
-    setAudioDucking(false);
-    updateTextModeUi();
-    highlightLyric(-1);
-    ui.restoreStyle.disabled = !styleApplied;
-    if (showStatus) ui.lyricStatus.textContent = "女高音演唱已停止。";
+    ui.status.textContent = copied
+      ? "✅ 已複製神經元曲風與歌詞，正在開啟 Suno..."
+      : "Suno 已開啟；剪貼簿無法存取，請確認瀏覽器權限。";
   }
-
   function toggleStyleInputMode() {
-    if (singing) stopSinging(false);
-    inputMode = inputMode === "style" ? "lyrics" : "style";
-    updateTextModeUi();
-    ui.lyricStatus.textContent = inputMode === "lyrics"
-      ? "輸入最多 12 字，按「開始演唱」後點擊神經元逐拍唱出。"
-      : "";
+    inputMode=inputMode==="style"?"lyrics":"style"; updateTextModeUi();
   }
-
-  function handleTextAction() {
-    if (inputMode === "style") applyStyleKeyword();
-    else if (singing) stopSinging();
-    else startSinging();
-  }
-
+  function handleTextAction() { if(inputMode==="style") applyStyleKeyword(); }
   function restoreDefaultStyle() {
-    if (!styleApplied && !singing) return;
-    stopSinging(false);
-    fadeVoicesOut(0.075);
-    ui.stylePrompt.value = "";
-    updateLyricsInput();
-    ui.scale.value = DEFAULT_SETTINGS.scale;
-    ui.bpm.value = String(DEFAULT_SETTINGS.bpm);
-    ui.bpmValue.textContent = String(DEFAULT_SETTINGS.bpm);
-    applyAudioStyle({ ...DEFAULT_SETTINGS.style }, true);
-    ui.styleSummary.textContent = DEFAULT_SETTINGS.summary;
-    ui.lyricStatus.textContent = "已停止演唱並還原預設音色。";
-    styleApplied = false;
-    ui.restoreStyle.disabled = true;
-    chordIndex = 0;
-    progressionIndex = 0;
-    lastMelodyMidi = null;
-    lastChordStep = -1;
-    resetAudioClock();
+    if(!styleApplied) return;
+    fadeVoicesOut(0.075); ui.stylePrompt.value=""; ui.scale.value=DEFAULT_SETTINGS.scale;
+    ui.bpm.value=String(DEFAULT_SETTINGS.bpm); ui.bpmValue.textContent=String(DEFAULT_SETTINGS.bpm);
+    applyAudioStyle({...DEFAULT_SETTINGS.style},true); ui.styleSummary.textContent=DEFAULT_SETTINGS.summary;
+    styleApplied=false; ui.restoreStyle.disabled=true; chordIndex=0; progressionIndex=0;
+    lastMelodyMidi=null; lastChordStep=-1; resetAudioClock();
   }
 
   function melodyPitch(node) {
@@ -530,27 +403,15 @@
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
     return hash | 0;
   }
-
-  function registerVoice(oscillators, envelopeGain, extraNodes = [], role = "backing") {
-    activeVoices++;
-    const voice = { oscillator: oscillators[0], oscillators, gain: envelopeGain, extraNodes };
-    activeVoiceNodes.add(voice);
-    if (role === "soprano") sopranoVoiceNodes.add(voice);
-    let endedCount = 0;
-    for (const oscillator of oscillators) {
-      oscillator.addEventListener("ended", () => {
-        oscillator.disconnect();
-        endedCount++;
-        if (endedCount !== oscillators.length) return;
-        for (const node of extraNodes) node.disconnect();
-        envelopeGain.disconnect();
-        activeVoiceNodes.delete(voice);
-        sopranoVoiceNodes.delete(voice);
-        activeVoices = Math.max(0, activeVoices - 1);
-      }, { once: true });
-    }
-    return voice;
+  function registerVoice(oscillators,envelopeGain,extraNodes=[]) {
+    activeVoices++; const voice={oscillator:oscillators[0],oscillators,gain:envelopeGain,extraNodes}; activeVoiceNodes.add(voice);
+    let ended=0; for(const oscillator of oscillators) oscillator.addEventListener("ended",()=>{
+      oscillator.disconnect(); if(++ended!==oscillators.length)return;
+      for(const node of extraNodes)node.disconnect(); envelopeGain.disconnect(); activeVoiceNodes.delete(voice);
+      activeVoices=Math.max(0,activeVoices-1);
+    },{once:true}); return voice;
   }
+
 
   function playNote(freq, velocity = 0.55, startAt = null, duration = NOTE_DURATION_SECONDS, type = activeStyle.waveform) {
     if (!audioReady || !audioCtx || audioCtx.state !== "running" || performance.now() < audioMutedUntil || activeVoices >= MAX_POLYPHONY) return;
@@ -575,87 +436,6 @@
     return true;
   }
 
-  function sopranoRegister(midi) {
-    let note = midi;
-    while (note < 69) note += 12;
-    while (note > 88) note -= 12;
-    return note;
-  }
-
-  function playSopranoNote(character, midi, startAt) {
-    if (!audioReady || !audioCtx || audioCtx.state !== "running" || !sopranoNoiseBuffer) return false;
-    const now = Math.max(audioCtx.currentTime + 0.005, startAt ?? audioCtx.currentTime);
-    const beat = 60 / Math.max(40, Number(ui.bpm.value) || 110);
-    const duration = Math.max(0.6, Math.min(0.72, beat * 1.1));
-    const frequency = midiToFrequency(midi);
-    const vowelProfiles = [
-      { label: "A", formants: [750, 1250, 2800] },
-      { label: "O", formants: [500, 900, 2450] },
-      { label: "U", formants: [320, 800, 2200] },
-      { label: "E", formants: [520, 1850, 2700] },
-      { label: "I", formants: [310, 2200, 3000] },
-    ];
-    const vowel = vowelProfiles[(character.codePointAt(0) || 0) % vowelProfiles.length];
-    const oscillators = [audioCtx.createOscillator(), audioCtx.createOscillator(), audioCtx.createOscillator()];
-    const vibrato = audioCtx.createOscillator();
-    const consonant = audioCtx.createBufferSource();
-    const filters = [audioCtx.createBiquadFilter(), audioCtx.createBiquadFilter(), audioCtx.createBiquadFilter()];
-    const vibratoDepth = audioCtx.createGain();
-    const consonantFilter = audioCtx.createBiquadFilter();
-    const consonantGain = audioCtx.createGain();
-    const envelope = audioCtx.createGain();
-    const spaceSend = audioCtx.createGain();
-
-    oscillators.forEach((oscillator, index) => {
-      oscillator.type = index === 1 ? "triangle" : "sawtooth";
-      oscillator.frequency.setValueAtTime(frequency, now);
-      if (index === 2) oscillator.detune.setValueAtTime(3, now);
-      filters[index].type = "bandpass";
-      if (index < 2) {
-        filters[index].frequency.setValueAtTime(index === 0 ? 320 : 800, now);
-        filters[index].frequency.exponentialRampToValueAtTime(vowel.formants[index], now + 0.15);
-      } else {
-        filters[index].frequency.setValueAtTime(vowel.formants[index], now);
-      }
-      filters[index].Q.setValueAtTime(11, now);
-      oscillator.connect(filters[index]);
-      filters[index].connect(envelope);
-    });
-    vibrato.type = "sine";
-    vibrato.frequency.setValueAtTime(5.8, now);
-    vibratoDepth.gain.setValueAtTime(frequency * 0.0028, now);
-    vibrato.connect(vibratoDepth);
-    oscillators.forEach(oscillator => vibratoDepth.connect(oscillator.frequency));
-
-    consonant.buffer = sopranoNoiseBuffer;
-    consonantFilter.type = "highpass";
-    consonantFilter.frequency.setValueAtTime(3000, now);
-    consonantFilter.Q.setValueAtTime(0.7, now);
-    consonantGain.gain.setValueAtTime(0.0001, now);
-    consonantGain.gain.linearRampToValueAtTime(0.012, now + 0.006);
-    consonantGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
-    consonant.connect(consonantFilter);
-    consonantFilter.connect(consonantGain);
-    consonantGain.connect(envelope);
-
-    envelope.gain.setValueAtTime(0.0001, now);
-    const sopranoPeak = 0.15 * 2.7;
-    envelope.gain.linearRampToValueAtTime(sopranoPeak, now + 0.045);
-    envelope.gain.setValueAtTime(sopranoPeak, now + duration * 0.72);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    envelope.connect(sopranoCompressor || audioCompressor || audioCtx.destination); // Soprano bypasses backing-music ducking.
-    spaceSend.gain.value = 0.12;
-    envelope.connect(spaceSend);
-    spaceSend.connect(audioDelay || audioCtx.destination);
-    registerVoice([...oscillators, vibrato, consonant], envelope,
-      [...filters, vibratoDepth, consonantFilter, consonantGain, spaceSend], "soprano");
-    [...oscillators, vibrato, consonant].forEach(source => {
-      source.start(now);
-      source.stop(now + (source === consonant ? 0.055 : duration + 0.01));
-    });
-    return { frequency, vowel: vowel.label };
-  }
-
   function stepDuration() {
     return 60 / Math.max(40, Number(ui.bpm.value) || 110) / 4;
   }
@@ -678,127 +458,41 @@
     const label = node.label.trim().toLowerCase();
     return HIGH_ORDER_TYPES.has(label) || [...HIGH_ORDER_TYPES].some(type => label.startsWith(`${type}_`));
   }
-
-  function schedulePadNote(node, time, duration) {
-    const chord = CHORDS[chordIndex];
-    const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
-    const toneIndex = Math.abs(hashString(node.id + node.spikeIndex)) % 3;
-    const interval = chord.tones[toneIndex];
-    const singingPad = singing;
-    const midi = chord.root + keyShift - (singingPad ? 24 : 12) + interval;
-    playNote(midiToFrequency(midi), singingPad ? 0.1 : 0.2, time, duration, singingPad ? "sine" : "triangle");
-    return midi + (singingPad ? 24 : 12);
+  function schedulePadNote(node,time,duration) {
+    const chord=CHORDS[chordIndex],shift=(ROOTS[ui.scale.value]||ROOTS.C)-ROOTS.C;
+    const interval=chord.tones[Math.abs(hashString(node.id+node.spikeIndex))%3];
+    const midi=chord.root+shift-12+interval; playNote(midiToFrequency(midi),0.2,time,duration,"triangle"); return midi+12;
   }
-
   function schedulePadBeat(time, beatInBar) {
     const chord = CHORDS[chordIndex];
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
     const interval = chord.tones[beatInBar % 3];
     const beat = 60 / Number(ui.bpm.value);
-    const singingPad = singing;
-    const midi = chord.root + keyShift - (singingPad ? 24 : 12) + interval;
-    playNote(midiToFrequency(midi), singingPad ? 0.1 : 0.19, time, beat * 1.25, singingPad ? "sine" : "triangle");
+    const midi = chord.root + keyShift - 12 + interval;
+    playNote(midiToFrequency(midi), 0.19, time, beat * 1.25, "triangle");
   }
 
-  function scheduleChord(node, grid) {
-    if (grid.index === lastChordStep) return;
-    lastChordStep = grid.index;
-    chordIndex = progressionIndex;
-    const chord = CHORDS[chordIndex];
-    progressionIndex = (progressionIndex + 1) % CHORDS.length;
-    const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
-    const beat = 60 / Number(ui.bpm.value);
-    const duration = beat * 2;
-    if (singing) {
-      for (const interval of chord.tones.slice(0, 3)) {
-        playNote(midiToFrequency(chord.root + keyShift - 24 + interval), 0.1, grid.time, duration * 1.1, "sine");
-      }
-    } else if (activeStyle.instrument === "pad") {
-      for (const interval of chord.tones.slice(0, 3)) {
-        playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.24, grid.time, duration, "triangle");
-      }
-    } else {
-      for (const interval of chord.tones) {
-        playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.48, grid.time, duration);
-      }
-    }
-    node.lastVoiceAt = performance.now();
-    return singing ? chord.root + keyShift + 24 : chord.root + keyShift + 12;
+  function scheduleChord(node,grid) {
+    if(grid.index===lastChordStep)return; lastChordStep=grid.index; chordIndex=progressionIndex;
+    const chord=CHORDS[chordIndex]; progressionIndex=(progressionIndex+1)%CHORDS.length;
+    const shift=(ROOTS[ui.scale.value]||ROOTS.C)-ROOTS.C,duration=60/Number(ui.bpm.value)*2;
+    if(activeStyle.instrument==="pad") for(const tone of chord.tones.slice(0,3)) playNote(midiToFrequency(chord.root+shift-12+tone),0.24,grid.time,duration,"triangle");
+    else for(const tone of chord.tones) playNote(midiToFrequency(chord.root+shift-12+tone),0.48,grid.time,duration);
+    node.lastVoiceAt=performance.now(); return chord.root+shift+12;
   }
-
   function scheduleNeuralNote(node) {
-    if (!audioReady || !audioCtx || performance.now() < audioMutedUntil) return null;
-    const now = performance.now();
-    if (soundMode === "raw") {
-      node.lastVoiceAt = now;
-      if (singing) {
-        const grid = quantizedAudioTime();
-        return schedulePadNote(node, grid.time, 60 / Number(ui.bpm.value) * 1.05);
-      }
-      const velocity = Math.min(0.72, 0.27 + Math.log1p(node.strength) * 0.14);
-      const midi = rawSpikePitch(node);
-      playNote(midiToFrequency(midi), velocity, audioCtx.currentTime, NOTE_DURATION_SECONDS);
-      return midi;
-    }
-    if (now - node.lastVoiceAt < VOICE_COOLDOWN_MS) return lastMelodyMidi;
-    const grid = quantizedAudioTime();
-    if (isHighOrder(node)) {
-      return scheduleChord(node, grid);
-    }
-    node.lastVoiceAt = now;
-    if (activeStyle.instrument === "pad" || singing) {
-      return schedulePadNote(node, grid.time, 60 / Number(ui.bpm.value) * 1.2);
-    }
-    const midi = melodyPitch(node);
-    const velocity = Math.min(0.72, 0.27 + Math.log1p(node.strength) * 0.14);
-    playNote(midiToFrequency(midi), velocity, grid.time, NOTE_DURATION_SECONDS);
-    return midi;
+    if(!audioReady||!audioCtx||performance.now()<audioMutedUntil)return null;
+    const now=performance.now();
+    if(soundMode==="raw"){node.lastVoiceAt=now;const midi=rawSpikePitch(node);playNote(midiToFrequency(midi),Math.min(0.72,0.27+Math.log1p(node.strength)*0.14),audioCtx.currentTime,NOTE_DURATION_SECONDS);return midi;}
+    if(now-node.lastVoiceAt<VOICE_COOLDOWN_MS)return lastMelodyMidi;
+    const grid=quantizedAudioTime(); if(isHighOrder(node))return scheduleChord(node,grid); node.lastVoiceAt=now;
+    if(activeStyle.instrument==="pad")return schedulePadNote(node,grid.time,60/Number(ui.bpm.value)*1.2);
+    const midi=melodyPitch(node); playNote(midiToFrequency(midi),Math.min(0.72,0.27+Math.log1p(node.strength)*0.14),grid.time,NOTE_DURATION_SECONDS); return midi;
   }
-
-  function queueSopranoForNeuron(node, midi) {
-    if (!singing || !lyricCharacters.length || !audioCtx || audioCtx.state !== "running" || performance.now() < audioMutedUntil) return;
-    const step = stepDuration();
-    const nextGrid = quantizedAudioTime();
-    let beatIndex = Math.ceil(nextGrid.index / 4) * 4;
-    let time = audioClockOrigin + beatIndex * step;
-    if (time < audioCtx.currentTime + 0.015) {
-      beatIndex += 4;
-      time = audioClockOrigin + beatIndex * step;
-    }
-    if (beatIndex === lastSopranoBeatIndex) return;
-    lastSopranoBeatIndex = beatIndex;
-
-    const charIndex = lyricIndex % lyricCharacters.length;
-    const character = lyricCharacters[charIndex];
-    const neuralMidi = Number.isFinite(midi)
-      ? midi
-      : (soundMode === "raw" ? rawSpikePitch(node) : melodyPitch(node));
-    const sopranoMidi = sopranoRegister(neuralMidi);
-    const voice = playSopranoNote(character, sopranoMidi, time);
-    lyricIndex = (lyricIndex + 1) % lyricCharacters.length;
-
-    if (lyricHighlightTimer !== null) window.clearTimeout(lyricHighlightTimer);
-    lyricHighlightTimer = window.setTimeout(() => {
-      lyricHighlightTimer = null;
-      if (!singing) return;
-      highlightLyric(charIndex);
-      ui.lyricStatus.textContent = `女高音：${character} · ${voice?.vowel || "母音"} · ${(voice?.frequency || midiToFrequency(sopranoMidi)).toFixed(1)} Hz`;
-    }, Math.max(0, (time - audioCtx.currentTime) * 1000));
-  }
-
-  function scheduleBass(time, force = false) {
-    const active = nodes.some(node => node.current > 0.22 || node.v > 0.2 || node.flash > 0.15);
-    if (!active && !force) return;
-    const chord = CHORDS[chordIndex];
-    const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
-    const singingPad = singing;
-    playNote(
-      midiToFrequency(chord.root + keyShift - (singingPad ? 36 : 24)),
-      singingPad ? 0.12 : 0.48,
-      time,
-      60 / Number(ui.bpm.value) * 0.72,
-      singingPad ? "sine" : activeStyle.waveform,
-    );
+  function scheduleBass(time,force=false) {
+    if(!force&&!nodes.some(n=>n.current>0.22||n.v>0.2||n.flash>0.15))return;
+    const chord=CHORDS[chordIndex],shift=(ROOTS[ui.scale.value]||ROOTS.C)-ROOTS.C;
+    playNote(midiToFrequency(chord.root+shift-24),0.48,time,60/Number(ui.bpm.value)*0.72,activeStyle.waveform);
   }
 
   function runAudioClock() {
@@ -833,7 +527,6 @@
     audioClockOrigin = audioCtx.currentTime + 0.08;
     nextGridIndex = 0;
     lastChordStep = -1;
-    lastSopranoBeatIndex = -1;
     pendingInjections.length = 0;
     if (clockTimer !== null) window.clearInterval(clockTimer);
     clockTimer = window.setInterval(runAudioClock, 20);
@@ -875,7 +568,6 @@
 
   function resetBrain() {
     // Stop both currently sounding voices and notes scheduled for a later audio time.
-    if (singing) stopSinging(false);
     stopScheduledVoices();
     if (audioCtx && audioWet && audioFeedback) {
       const now = audioCtx.currentTime;
@@ -943,8 +635,7 @@
         resetAudioClock();
       }).catch(() => {
         audioReady = false;
-        if (singing) stopSinging(false);
-        ui.status.textContent = "音訊啟動失敗，請檢查瀏覽器音訊權限";
+            ui.status.textContent = "音訊啟動失敗，請檢查瀏覽器音訊權限";
         ui.statusDot.classList.add("error");
         ui.start.textContent = "▶ 啟動聲音";
       }).finally(() => { audioInitializing = false; });
@@ -980,10 +671,7 @@
         }
       }
     }
-    const midi = scheduleNeuralNote(node);
-    if (isHighOrder(node) || node.kind === "input" || node.strength >= 5) {
-      queueSopranoForNeuron(node, midi);
-    }
+    scheduleNeuralNote(node);
   }
 
   function stepSimulation(stepSeconds) {
@@ -1145,9 +833,9 @@
   ui.styleMode.addEventListener("click", toggleStyleInputMode);
   ui.applyStyle.addEventListener("click", handleTextAction);
   ui.restoreStyle.addEventListener("click", restoreDefaultStyle);
-  ui.stylePrompt.addEventListener("input", updateLyricsInput);
+  ui.sunoExport.addEventListener("click", exportSunoPrompt);
   ui.stylePrompt.addEventListener("keydown", event => {
-    if (event.key === "Enter") handleTextAction();
+    if (event.key === "Enter" && inputMode === "style") handleTextAction();
   });
   ui.soundMode.addEventListener("click", () => {
     setSoundMode(soundMode === "composer" ? "raw" : "composer");
