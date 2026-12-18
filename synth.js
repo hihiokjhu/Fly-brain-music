@@ -47,6 +47,7 @@
     mixolydian: [0, 2, 4, 5, 7, 9, 10],
   };
   const STYLE_PRESETS = {
+    violin: { name: "Violin + Accompaniment 古典弦樂", instrument: "violin", scale: "chordPent", waveform: "triangle", cutoff: 2200, delay: 0.42, feedback: 0.3, wet: 0.24, firingRate: 0.95, leadAttack: 0.12, vibratoHz: 5.5, vibratoDepth: 0.003, detail: "小提琴鋸齒波＋三角波主奏・0.12 s 拉弓起音・5.5 Hz 顫音・低八度分解和弦伴奏" },
     cyberpunk: { name: "Cyberpunk 電子", scale: "minorPent", waveform: "sawtooth", cutoff: 3800, delay: 0.18, feedback: 0.28, wet: 0.18, firingRate: 1.16, detail: "小調五聲・鋸齒波・較亮低通・短回聲・放電 ×1.16" },
     ambient: { name: "Ambient 深海療癒", scale: "chordPent", waveform: "sine", cutoff: 1500, delay: 0.54, feedback: 0.32, wet: 0.25, firingRate: 0.65, detail: "和弦五聲・正弦波・柔和低通・長回聲・放電 ×0.65" },
     game8bit: { name: "8-bit 復古遊戲", scale: "chiptune", waveform: "square", cutoff: 7500, delay: 0.12, feedback: 0.18, wet: 0.1, firingRate: 1.05, detail: "遊戲五聲・方波・明亮濾波・短回聲・放電 ×1.05" },
@@ -55,7 +56,7 @@
     lofi: { name: "Lofi 放鬆", scale: "minorPent", waveform: "triangle", cutoff: 1900, delay: 0.36, feedback: 0.22, wet: 0.2, firingRate: 0.78, detail: "小調五聲・三角波・暖低通・柔和回聲・放電 ×0.78" },
   };
   const DEFAULT_SETTINGS = Object.freeze({
-    style: Object.freeze({ name: "自然五聲", scale: "chordPent", waveform: "triangle", cutoff: 10000, delay: 0.22, feedback: 0.12, wet: 0.08, firingRate: 1, detail: "和弦五聲・三角波・自然低通・輕回聲・放電 ×1.00" }),
+    style: Object.freeze({ name: "自然五聲", instrument: "default", scale: "chordPent", waveform: "triangle", cutoff: 10000, delay: 0.22, feedback: 0.12, wet: 0.08, firingRate: 1, detail: "和弦五聲・三角波・自然低通・輕回聲・放電 ×1.00" }),
     scale: ui.scale.value,
     bpm: Number(ui.bpm.value),
     summary: "目前曲風：自然五聲｜音階 C 大調五聲、triangle 波、低通 10000 Hz、Delay 0.22 s（回授 0.12／濕音 0.08）、LIF 放電率 ×1.00｜預設音色。",
@@ -257,7 +258,8 @@
       audioWet.gain.setTargetAtTime(activeStyle.wet, now, smooth);
     }
     const scaleNames = { chordPent: "和弦五聲", majorPent: "大調五聲", minorPent: "小調五聲", chiptune: "晶片遊戲五聲", phrygian: "弗里吉亞", mixolydian: "Mixolydian" };
-    ui.styleSummary.textContent = `目前曲風：${activeStyle.name}｜音階 ${scaleNames[activeStyle.scale] || activeStyle.scale}、${activeStyle.waveform} 波、低通 ${activeStyle.cutoff} Hz、Delay ${activeStyle.delay.toFixed(2)} s（回授 ${activeStyle.feedback.toFixed(2)}／濕音 ${activeStyle.wet.toFixed(2)}）、LIF 放電率 ×${activeStyle.firingRate.toFixed(2)}｜本地關鍵字映射，不呼叫外部 AI API。`;
+    const waveformText = activeStyle.instrument === "violin" ? "sawtooth＋triangle 主奏／triangle 伴奏" : `${activeStyle.waveform} 波`;
+    ui.styleSummary.textContent = `目前曲風：${activeStyle.name}｜音階 ${scaleNames[activeStyle.scale] || activeStyle.scale}、${waveformText}、低通 ${activeStyle.cutoff} Hz、Delay ${activeStyle.delay.toFixed(2)} s（回授 ${activeStyle.feedback.toFixed(2)}／濕音 ${activeStyle.wet.toFixed(2)}）、LIF 放電率 ×${activeStyle.firingRate.toFixed(2)}｜本地關鍵字映射，不呼叫外部 AI API。`;
   }
 
   function resolveStyleKeyword(rawText) {
@@ -266,6 +268,7 @@
     const matches = [
       ["game8bit", /8[\s-]?bit|8\s*位|復古|复古|遊戲|游戏|retro|pixel|chiptune/],
       ["cyberpunk", /cyber\s*punk|賽博龐克|赛博朋克|電子|电子|電音|电音|synthwave|electronic/],
+      ["violin", /小提琴|古典|弦樂|弦乐|交響|交响|violin|classical|strings?|orchestral/],
       ["ambient", /ambient|療癒|疗愈|治癒|治愈|深海|海洋|海底|deep[ -]?sea|healing|underwater|ocean|calm|meditat|放空/],
       ["tense", /緊張|紧张|懸疑|悬疑|戰鬥|战斗|科幻|tense|suspense|thriller|combat|sci[ -]?fi/],
       ["jazz", /爵士|jazz|swing|bossa/],
@@ -284,6 +287,7 @@
       ui.stylePrompt.focus();
       return;
     }
+    if (style.instrument === "violin" && soundMode !== "composer") setSoundMode("composer");
     fadeVoicesOut(0.075);
     applyAudioStyle(style, true);
     styleApplied = true;
@@ -349,6 +353,25 @@
     return hash | 0;
   }
 
+  function registerVoice(oscillators, envelopeGain, extraNodes = []) {
+    activeVoices++;
+    const voice = { oscillator: oscillators[0], oscillators, gain: envelopeGain, extraNodes };
+    activeVoiceNodes.add(voice);
+    let endedCount = 0;
+    for (const oscillator of oscillators) {
+      oscillator.addEventListener("ended", () => {
+        oscillator.disconnect();
+        endedCount++;
+        if (endedCount !== oscillators.length) return;
+        for (const node of extraNodes) node.disconnect();
+        envelopeGain.disconnect();
+        activeVoiceNodes.delete(voice);
+        activeVoices = Math.max(0, activeVoices - 1);
+      }, { once: true });
+    }
+    return voice;
+  }
+
   function playNote(freq, velocity = 0.55, startAt = null, duration = NOTE_DURATION_SECONDS, type = activeStyle.waveform) {
     if (!audioReady || !audioCtx || audioCtx.state !== "running" || performance.now() < audioMutedUntil || activeVoices >= MAX_POLYPHONY) return;
     const oscillator = audioCtx.createOscillator();
@@ -366,17 +389,52 @@
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
     gain.connect(audioFilter || audioCtx.destination);
-    activeVoices++;
-    const voice = { oscillator, gain };
-    activeVoiceNodes.add(voice);
-    oscillator.addEventListener("ended", () => {
-      oscillator.disconnect();
-      gain.disconnect();
-      activeVoiceNodes.delete(voice);
-      activeVoices = Math.max(0, activeVoices - 1);
-    }, { once: true });
+    registerVoice([oscillator], gain);
     oscillator.start(now);
     oscillator.stop(now + duration + 0.01);
+    return true;
+  }
+
+  function playViolinLead(freq, velocity, startAt, duration) {
+    if (!audioReady || !audioCtx || audioCtx.state !== "running" || performance.now() < audioMutedUntil || activeVoices >= MAX_POLYPHONY) return false;
+    const now = Math.max(audioCtx.currentTime + 0.005, startAt ?? audioCtx.currentTime);
+    const saw = audioCtx.createOscillator();
+    const triangle = audioCtx.createOscillator();
+    const vibrato = audioCtx.createOscillator();
+    const sawMix = audioCtx.createGain();
+    const triangleMix = audioCtx.createGain();
+    const vibratoDepth = audioCtx.createGain();
+    const envelope = audioCtx.createGain();
+    const attack = Math.min(activeStyle.leadAttack || 0.12, duration * 0.6);
+    const peak = Math.max(0.001, Math.min(0.12, velocity * 0.14));
+    const releaseStart = Math.max(now + attack, now + duration - 0.22);
+
+    saw.type = "sawtooth";
+    triangle.type = "triangle";
+    vibrato.type = "sine";
+    saw.frequency.setValueAtTime(freq, now);
+    triangle.frequency.setValueAtTime(freq, now);
+    sawMix.gain.value = 0.42;
+    triangleMix.gain.value = 0.58;
+    vibrato.frequency.setValueAtTime(activeStyle.vibratoHz || 5.5, now);
+    vibratoDepth.gain.setValueAtTime(0, now);
+    vibratoDepth.gain.linearRampToValueAtTime(freq * (activeStyle.vibratoDepth || 0.003), now + Math.min(0.16, duration * 0.35));
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.linearRampToValueAtTime(peak, now + attack);
+    envelope.gain.setValueAtTime(peak, releaseStart);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    saw.connect(sawMix); triangle.connect(triangleMix);
+    sawMix.connect(envelope); triangleMix.connect(envelope);
+    envelope.connect(audioFilter || audioCtx.destination);
+    vibrato.connect(vibratoDepth);
+    vibratoDepth.connect(saw.frequency);
+    vibratoDepth.connect(triangle.frequency);
+    registerVoice([saw, triangle, vibrato], envelope, [sawMix, triangleMix, vibratoDepth]);
+    for (const oscillator of [saw, triangle, vibrato]) {
+      oscillator.start(now);
+      oscillator.stop(now + duration + 0.01);
+    }
     return true;
   }
 
@@ -403,6 +461,26 @@
     return HIGH_ORDER_TYPES.has(label) || [...HIGH_ORDER_TYPES].some(type => label.startsWith(`${type}_`));
   }
 
+  function isViolinLeadNeuron(node) {
+    return isHighOrder(node) || node.kind === "input" || node.strength >= 5;
+  }
+
+  function schedulePadNote(node, time, duration) {
+    const chord = CHORDS[chordIndex];
+    const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
+    const toneIndex = Math.abs(hashString(node.id + node.spikeIndex)) % 3;
+    const interval = chord.tones[toneIndex];
+    playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.2, time, duration, "triangle");
+  }
+
+  function schedulePadBeat(time, beatInBar) {
+    const chord = CHORDS[chordIndex];
+    const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
+    const interval = chord.tones[beatInBar % 3];
+    const beat = 60 / Number(ui.bpm.value);
+    playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.19, time, beat * 1.25, "triangle");
+  }
+
   function scheduleChord(node, grid) {
     if (grid.index === lastChordStep) return;
     lastChordStep = grid.index;
@@ -410,9 +488,21 @@
     const chord = CHORDS[chordIndex];
     progressionIndex = (progressionIndex + 1) % CHORDS.length;
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
-    const duration = 60 / Number(ui.bpm.value) * 2;
-    for (const interval of chord.tones) {
-      playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.48, grid.time, duration);
+    const beat = 60 / Number(ui.bpm.value);
+    const duration = beat * 2;
+    if (activeStyle.instrument === "violin") {
+      for (const interval of chord.tones.slice(0, 3)) {
+        playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.24, grid.time, duration, "triangle");
+      }
+      if (isViolinLeadNeuron(node)) {
+        const midi = melodyPitch(node);
+        const velocity = Math.min(0.72, 0.3 + Math.log1p(node.strength) * 0.14);
+        playViolinLead(midiToFrequency(midi), velocity, grid.time, Math.max(0.75, duration));
+      }
+    } else {
+      for (const interval of chord.tones) {
+        playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.48, grid.time, duration);
+      }
     }
     node.lastVoiceAt = performance.now();
   }
@@ -423,7 +513,12 @@
     if (soundMode === "raw") {
       node.lastVoiceAt = now;
       const velocity = Math.min(0.72, 0.27 + Math.log1p(node.strength) * 0.14);
-      playNote(midiToFrequency(rawSpikePitch(node)), velocity, audioCtx.currentTime, NOTE_DURATION_SECONDS);
+      const frequency = midiToFrequency(rawSpikePitch(node));
+      if (activeStyle.instrument === "violin" && isViolinLeadNeuron(node)) {
+        playViolinLead(frequency, velocity, audioCtx.currentTime, 0.72);
+      } else {
+        playNote(frequency, activeStyle.instrument === "violin" ? velocity * 0.55 : velocity, audioCtx.currentTime, NOTE_DURATION_SECONDS);
+      }
       return;
     }
     if (now - node.lastVoiceAt < VOICE_COOLDOWN_MS) return;
@@ -433,6 +528,10 @@
       return;
     }
     node.lastVoiceAt = now;
+    if (activeStyle.instrument === "violin") {
+      schedulePadNote(node, grid.time, 60 / Number(ui.bpm.value) * 1.2);
+      return;
+    }
     const midi = melodyPitch(node);
     const velocity = Math.min(0.72, 0.27 + Math.log1p(node.strength) * 0.14);
     playNote(midiToFrequency(midi), velocity, grid.time, NOTE_DURATION_SECONDS);
@@ -460,9 +559,14 @@
           const target = pool[Math.floor(Math.random() * pool.length)];
           pendingInjections.push({ time, node: target });
         }
-        if (running) scheduleBass(time, autoGroove);
-      } else if (soundMode === "composer" && inBar === 8 && running) {
-        scheduleBass(time);
+        if (running) {
+          if (activeStyle.instrument === "violin") schedulePadBeat(time, 0);
+          else scheduleBass(time, autoGroove);
+        }
+      } else if (soundMode === "composer" && running && inBar % 4 === 0) {
+        const beatInBar = Math.floor(inBar / 4);
+        if (activeStyle.instrument === "violin") schedulePadBeat(time, beatInBar);
+        else if (inBar === 8) scheduleBass(time);
       }
       nextGridIndex++;
     }
@@ -481,11 +585,13 @@
   function fadeVoicesOut(seconds = 0.06) {
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
-    for (const { oscillator, gain } of activeVoiceNodes) {
+    for (const { oscillators, gain } of activeVoiceNodes) {
       gain.gain.cancelScheduledValues(now);
       gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
       gain.gain.linearRampToValueAtTime(0.0001, now + seconds);
-      try { oscillator.stop(now + seconds + 0.005); } catch (_) { /* Already stopped. */ }
+      for (const oscillator of oscillators) {
+        try { oscillator.stop(now + seconds + 0.005); } catch (_) { /* Already stopped. */ }
+      }
     }
   }
 
