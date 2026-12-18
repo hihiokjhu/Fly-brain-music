@@ -21,7 +21,12 @@
     #status { display:inline-block; max-width:min(42vw,420px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom }
     .dot { display:inline-block; width:7px; height:7px; margin-right:7px; border-radius:50%; background:#ffc66d; box-shadow:0 0 12px currentColor; vertical-align:1px }
     .dot.online { background:var(--mint) }.dot.error { background:#ff738d }
-    .controls { position:fixed; z-index:3; bottom:24px; left:50%; transform:translateX(-50%); width:min(1400px,calc(100vw - 32px)); max-height:90vh; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:rgba(104,229,255,.38) rgba(8,16,24,.28); display:grid; grid-template-columns:auto minmax(130px,1fr) minmax(130px,.9fr) minmax(110px,.65fr) auto auto auto auto; align-items:center; align-content:start; gap:9px; padding:14px 16px 40px; border:1px solid rgba(102,205,229,.22); border-radius:9px; background:var(--panel); box-shadow:0 18px 60px rgba(0,0,0,.44),inset 0 1px rgba(255,255,255,.035) }
+    .controls { position:fixed; z-index:3; bottom:18px; left:50%; transform:translateX(-50%); width:min(1400px,calc(100vw - 32px)); max-height:28vh; max-height:28dvh; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:rgba(104,229,255,.38) rgba(8,16,24,.28); display:grid; grid-template-columns:auto minmax(130px,1fr) minmax(130px,.9fr) minmax(110px,.65fr) auto auto auto auto; align-items:center; align-content:start; gap:9px; padding:14px 16px 36px; border:1px solid rgba(102,205,229,.22); border-radius:9px; background:var(--panel); box-shadow:0 18px 60px rgba(0,0,0,.44),inset 0 1px rgba(255,255,255,.035) }
+    .console-head { grid-column:1/-1; position:sticky; top:-14px; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:38px; margin:-14px -16px 3px; padding:7px 16px; border-bottom:1px solid rgba(102,205,229,.14); background:rgba(10,15,25,.98) }
+    .controls.is-collapsed { width:min(460px,calc(100vw - 32px)); max-height:none; overflow:hidden; padding:8px 12px; }
+    .controls.is-collapsed > :not(.console-head) { display:none }
+    .controls.is-collapsed .console-head { position:relative; top:auto; margin:-8px -12px; padding:0 12px; border-bottom:0 }
+    .controls.is-collapsed .hint { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
     .controls::-webkit-scrollbar { width:7px }
     .controls::-webkit-scrollbar-track { background:rgba(8,16,24,.28); border-radius:8px }
     .controls::-webkit-scrollbar-thumb { background:rgba(104,229,255,.36); border:2px solid transparent; border-radius:8px; background-clip:padding-box }
@@ -45,11 +50,11 @@
     input[type=range] { width:100%; accent-color:var(--cyan); cursor:pointer }
     select { width:100%; min-height:38px; padding:0 10px; cursor:pointer }
     .actions { display:flex; gap:7px }
-    .hint { position:fixed; z-index:1; bottom:210px; left:50%; transform:translateX(-50%); color:#91a9b6; font:10px ui-monospace,monospace; letter-spacing:.1em; text-align:center; text-shadow:0 1px 8px #000 }
+    .hint { min-width:0; flex:1; margin:0; color:#91a9b6; font:10px/1.35 ui-monospace,monospace; letter-spacing:.06em; text-align:left }
     .corner { position:fixed; z-index:1; bottom:29px; color:#496272; font:9px ui-monospace,monospace; letter-spacing:.12em }
     .corner.left { left:24px }.corner.right { right:24px; text-align:right }
     @media(max-width:1150px) and (min-width:721px) { .controls{grid-template-columns:auto minmax(135px,1fr) minmax(125px,.9fr) minmax(105px,.7fr)} }
-    @media(max-width:720px) { .topbar{top:14px;left:15px;right:15px}.telemetry{gap:5px}.badge{padding:7px 8px;font-size:9px}#status{max-width:min(50vw,230px)}.subtitle{max-width:220px}.controls{grid-template-columns:1fr 1fr;gap:12px;bottom:13px;max-height:90vh;padding:12px 12px 36px}.actions{grid-column:1/-1;justify-content:stretch}.actions button{flex:1}#sound-mode{min-width:0}.style-entry{grid-template-columns:1fr auto}.style-entry label{grid-column:1/-1}.style-entry button{padding:0 9px}.hint{display:none}.corner{display:none} }
+    @media(max-width:720px) { .topbar{top:14px;left:15px;right:15px}.telemetry{gap:5px}.badge{padding:7px 8px;font-size:9px}#status{max-width:min(50vw,230px)}.subtitle{max-width:220px}.controls{grid-template-columns:1fr 1fr;gap:12px;bottom:12px;max-height:28vh;max-height:28dvh;padding:12px 12px 32px}.console-head{top:-12px;margin:-12px -12px 3px;padding:7px 12px}.actions{grid-column:1/-1;justify-content:stretch}.actions button{flex:1}#sound-mode{min-width:0}.style-entry{grid-template-columns:1fr auto}.style-entry label{grid-column:1/-1}.style-entry button{padding:0 9px}.hint{font-size:9px}.corner{display:none}.controls.is-collapsed{padding:8px 12px}.controls.is-collapsed .console-head{margin:-8px -12px;padding:0 12px} }
     @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important;transition:none!important } }
   </style>
 </head>
@@ -69,11 +74,14 @@
     </div>
   </header>
 
-  <div class="hint">點擊節點注入電流　·　按下啟動聲音後聆聽放電　·　拖曳滑桿調節刺激強度</div>
   <div class="corner left">CAVE CLIENT / LOCAL-FIRST</div>
   <div class="corner right">SIMULATION // LIF</div>
 
   <section class="controls" aria-label="神經網路控制面板">
+    <div class="console-head">
+      <div class="hint">點擊節點注入電流　·　啟動聲音聆聽放電　·　拖曳滑桿調節刺激</div>
+      <button id="panel-toggle" type="button" aria-expanded="true">收合面板 ▼</button>
+    </div>
     <div class="actions">
       <button id="start-button" class="primary">▶ 啟動聲音</button>
       <button id="pause-button">Ⅱ 暫停</button>

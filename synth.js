@@ -25,6 +25,8 @@
     stylePrompt: document.getElementById("style-prompt"),
     applyStyle: document.getElementById("apply-style"),
     styleSummary: document.getElementById("style-summary"),
+    panel: document.querySelector(".controls"),
+    panelToggle: document.getElementById("panel-toggle"),
   };
 
   const ROOTS = { C: 60, D: 62, Eb: 63, F: 65, G: 67, A: 69 };
@@ -752,6 +754,11 @@
     setSoundMode(soundMode === "composer" ? "raw" : "composer");
   });
   ui.reset.addEventListener("click", resetBrain);
+  ui.panelToggle.addEventListener("click", () => {
+    const collapsed = ui.panel.classList.toggle("is-collapsed");
+    ui.panelToggle.setAttribute("aria-expanded", String(!collapsed));
+    ui.panelToggle.textContent = collapsed ? "展開面板 ▲" : "收合面板 ▼";
+  });
   ui.refresh.addEventListener("click", async () => {
     ui.refresh.disabled = true;
     ui.status.textContent = "FlyWire 連線中…";
