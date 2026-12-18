@@ -104,9 +104,10 @@
   let speechBusy = false;
   let lyricLines = [];
   let lyricIndex = 0;
+  let lyricRestSubdivisions = 0;
   let currentUtterance = null;
   let speechTriggerTimer = null;
-  let lastSpeechTriggerMs = -Infinity;
+  let lastLyricGridIndex = -1;
   let speechDucked = false;
   let audioFilter = null;
   let audioDelay = null;
@@ -344,15 +345,59 @@
   }
 
   function splitLyrics(text) {
-    return text.split(/[\s,，、。.!！?？；;：:\n\r]+/u).map(part => part.trim()).filter(Boolean);
+    const chunks = String(text).match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[，,、。.!！?？；;：:]+|\s+|[^\s]/gu) || [];
+    const segmenter = typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null;
+    const tokens = [];
+    for (const chunk of chunks) {
+      if (/^\s+$/u.test(chunk)) continue;
+      if (/^[，,、。.!！?？；;：:]+$/u.test(chunk)) {
+        // Commas use one eighth-note rest; sentence punctuation uses a full beat.
+        const fullBeat = /[。.!！?？]/u.test(chunk);
+        tokens.push({ rest: true, restSteps: fullBeat ? 2 : 1 });
+        continue;
+      }
+      if (/^[\p{P}\p{S}]+$/u.test(chunk)) continue;
+      if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(chunk)) {
+        tokens.push({ text: chunk }); // English words are paced one word per subdivision.
+        continue;
+      }
+      const graphemes = segmenter ? [...segmenter.segment(chunk)].map(part => part.segment) : Array.from(chunk);
+      let latinRun = "";
+      const flushLatin = () => {
+        if (latinRun) tokens.push({ text: latinRun });
+        latinRun = "";
+      };
+      for (const grapheme of graphemes) {
+        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(grapheme)) {
+          flushLatin();
+          tokens.push({ text: grapheme });
+        } else {
+          latinRun += grapheme;
+        }
+      }
+      flushLatin();
+    }
+    return tokens;
   }
 
   function speechLanguage(text) {
     return /[\u3400-\u9fff]/u.test(text) ? "zh-TW" : /[A-Za-z]/.test(text) ? "en-US" : "zh-TW";
   }
 
-  function speakNextPhrase(node = null) {
-    if (!singing || speechBusy || !lyricLines.length) return;
+  function vowelFormants(text) {
+    const vowel = text.match(/[aeiou]/i)?.[0].toLowerCase()
+      || ["a", "i", "o"][Math.abs(hashString(text)) % 3];
+    const profiles = {
+      a: [800, 1250, 2500], e: [500, 1900, 2600], i: [310, 2200, 3000],
+      o: [500, 950, 2400], u: [350, 800, 2200],
+    };
+    return profiles[vowel];
+  }
+
+  function speakNextLyricToken(node, audioTime, midiOverride = null) {
+    if (!singing || !lyricLines.length) return;
     const SpeechUtterance = window.SpeechSynthesisUtterance;
     const synth = window.speechSynthesis;
     if (typeof SpeechUtterance !== "function" || !synth) {
@@ -360,28 +405,47 @@
       stopSinging(false);
       return;
     }
-    const phrase = lyricLines[lyricIndex % lyricLines.length];
+    // Cancel the previous native utterance at each subdivision so speech cannot queue up.
+    currentUtterance = null;
+    speechBusy = false;
+    synth.cancel();
+    setAudioDucking(false);
+    if (lyricRestSubdivisions > 0) {
+      lyricRestSubdivisions--;
+      return;
+    }
+    const token = lyricLines[lyricIndex % lyricLines.length];
     lyricIndex++;
-    const utterance = new SpeechUtterance(phrase);
-    const strength = node ? node.strength : 2;
-    utterance.lang = speechLanguage(phrase);
-    utterance.pitch = Math.max(0.75, Math.min(1.35, 0.82 + Math.log1p(strength) * 0.16));
-    utterance.rate = Math.max(0.75, Math.min(1.3, 0.78 + Math.log1p(strength) * 0.11));
+    if (token.rest) {
+      lyricRestSubdivisions = Math.max(lyricRestSubdivisions, token.restSteps - 1);
+      ui.lyricStatus.textContent = "歌詞休止拍…";
+      return;
+    }
+    const text = token.text;
+    const midi = midiOverride ?? (node
+      ? (soundMode === "raw" ? rawSpikePitch(node) : melodyPitch(node))
+      : CHORDS[chordIndex].root + 12);
+    const utterance = new SpeechUtterance(text);
+    const bpm = Math.max(40, Number(ui.bpm.value) || 110);
+    const subdivisionSeconds = 30 / bpm; // One lyric token per eighth note.
+    const tokenLength = [...text].length;
+    utterance.lang = speechLanguage(text);
+    utterance.pitch = Math.max(0.7, Math.min(1.6, 2 ** ((midi - 60) / 24)));
+    utterance.rate = Math.max(0.7, Math.min(1.6, (bpm / 110) * (1 + Math.max(0, tokenLength - 3) * 0.08)));
     utterance.volume = 1;
     speechBusy = true;
     currentUtterance = utterance;
-    lastSpeechTriggerMs = performance.now();
     utterance.onstart = () => {
       if (currentUtterance !== utterance) return;
       setAudioDucking(true);
-      ui.lyricStatus.textContent = `演唱中（${utterance.lang}）：${phrase}`;
+      ui.lyricStatus.textContent = `演唱中（${utterance.lang}）：${text}`;
     };
     utterance.onend = () => {
       if (currentUtterance !== utterance) return;
       currentUtterance = null;
       speechBusy = false;
       setAudioDucking(false);
-      if (singing) ui.lyricStatus.textContent = `已唱完：「${phrase}」— 等待下一次放電／拍點`;
+      if (singing) ui.lyricStatus.textContent = `已唱：「${text}」— 等待下一個節拍`;
     };
     utterance.onerror = event => {
       if (currentUtterance !== utterance) return;
@@ -391,6 +455,7 @@
       if (event.error !== "canceled") ui.lyricStatus.textContent = "語音播放失敗，請確認瀏覽器語音設定。";
     };
     try {
+      playFormantNote(midi, subdivisionSeconds, audioTime, text);
       synth.speak(utterance);
     } catch (error) {
       currentUtterance = null;
@@ -401,23 +466,35 @@
     }
   }
 
-  function queueLyricPhrase(node = null, audioTime = null) {
-    if (!singing || speechBusy || speechTriggerTimer !== null) return;
-    if (performance.now() - lastSpeechTriggerMs < 260) return;
-    let delayMs = 0;
-    if (audioCtx && audioCtx.state === "running") {
-      const targetTime = audioTime ?? quantizedAudioTime().time;
-      delayMs = Math.max(0, (targetTime - audioCtx.currentTime) * 1000);
+  function queueLyricPhrase(node = null, audioTime = null, midiOverride = null) {
+    if (!singing || speechTriggerTimer !== null || !node) return;
+    const step = stepDuration();
+    const rawGrid = audioTime == null ? quantizedAudioTime() : {
+      time: audioTime,
+      index: Math.max(0, Math.round((audioTime - audioClockOrigin) / step)),
+    };
+    let gridIndex = rawGrid.index;
+    if (gridIndex % 2 !== 0) gridIndex++;
+    if (gridIndex === lastLyricGridIndex) return;
+    let targetTime = audioClockOrigin + gridIndex * step;
+    if (audioCtx && targetTime < audioCtx.currentTime + 0.01) {
+      gridIndex += 2;
+      targetTime = audioClockOrigin + gridIndex * step;
     }
+    if (gridIndex === lastLyricGridIndex) return;
+    lastLyricGridIndex = gridIndex;
+    const delayMs = audioCtx && audioCtx.state === "running"
+      ? Math.max(0, (targetTime - audioCtx.currentTime) * 1000)
+      : 0;
     speechTriggerTimer = window.setTimeout(() => {
       speechTriggerTimer = null;
-      speakNextPhrase(node);
+      speakNextLyricToken(node, targetTime, midiOverride);
     }, delayMs);
   }
 
-  function triggerLyricForSpike(node) {
+  function triggerLyricForSpike(node, midiOverride = null) {
     if (!singing || !(isHighOrder(node) || node.kind === "input" || node.strength >= 5)) return;
-    queueLyricPhrase(node);
+    queueLyricPhrase(node, null, midiOverride);
   }
 
   function startSinging() {
@@ -434,19 +511,22 @@
     }
     lyricLines = phrases;
     lyricIndex = 0;
+    lyricRestSubdivisions = 0;
+    lastLyricGridIndex = -1;
     singing = true;
     speechBusy = false;
     ui.restoreStyle.disabled = false;
     updateTextModeUi();
     ui.lyricStatus.textContent = "歌詞已就緒，跟隨神經放電與節拍演唱。";
     startAudio();
-    speakNextPhrase(null); // Speak the first phrase within the user click gesture.
   }
 
   function stopSinging(showStatus = true) {
     singing = false;
     if (speechTriggerTimer !== null) window.clearTimeout(speechTriggerTimer);
     speechTriggerTimer = null;
+    lyricRestSubdivisions = 0;
+    lastLyricGridIndex = -1;
     currentUtterance = null;
     speechBusy = false;
     if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -549,6 +629,39 @@
       }, { once: true });
     }
     return voice;
+  }
+
+  function playFormantNote(midi, duration, startAt = null, token = "") {
+    if (!audioReady || !audioCtx || audioCtx.state !== "running" || activeVoices >= MAX_POLYPHONY) return false;
+    const now = Math.max(audioCtx.currentTime + 0.005, startAt ?? audioCtx.currentTime);
+    const freq = midiToFrequency(midi);
+    const oscillators = [audioCtx.createOscillator(), audioCtx.createOscillator(), audioCtx.createOscillator()];
+    const filters = [audioCtx.createBiquadFilter(), audioCtx.createBiquadFilter(), audioCtx.createBiquadFilter()];
+    const envelope = audioCtx.createGain();
+    const formants = vowelFormants(token);
+    const qValues = [4.5, 5.5, 6.5];
+    const peak = 0.035;
+    oscillators.forEach((oscillator, index) => {
+      oscillator.type = index === 1 ? "triangle" : "sawtooth";
+      oscillator.frequency.setValueAtTime(freq, now);
+      if (index === 2) oscillator.detune.setValueAtTime(4, now);
+      filters[index].type = "bandpass";
+      filters[index].frequency.setValueAtTime(formants[index], now);
+      filters[index].Q.setValueAtTime(qValues[index], now);
+      oscillator.connect(filters[index]);
+      filters[index].connect(envelope);
+    });
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.linearRampToValueAtTime(peak, now + Math.min(0.025, duration * 0.18));
+    envelope.gain.setValueAtTime(peak, Math.max(now + 0.03, now + duration * 0.66));
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    envelope.connect(audioMaster || audioCtx.destination);
+    registerVoice(oscillators, envelope, filters);
+    oscillators.forEach(oscillator => {
+      oscillator.start(now);
+      oscillator.stop(now + duration + 0.01);
+    });
+    return true;
   }
 
   function playNote(freq, velocity = 0.55, startAt = null, duration = NOTE_DURATION_SECONDS, type = activeStyle.waveform) {
@@ -731,7 +844,13 @@
     while (audioClockOrigin + nextGridIndex * step <= horizon) {
       const time = audioClockOrigin + nextGridIndex * step;
       const inBar = nextGridIndex % 16;
-      if (running && singing && nextGridIndex % 4 === 0) queueLyricPhrase(null, time);
+      if (running && singing && nextGridIndex % 2 === 0) {
+        const activeNode = nodes.reduce((best, node) => {
+          const activity = Math.max(node.flash, node.current * 0.55, node.v * 0.8);
+          return activity > 0.18 && (!best || activity > best.activity) ? { node, activity } : best;
+        }, null)?.node;
+        if (activeNode) queueLyricPhrase(activeNode, time);
+      }
       if (soundMode === "composer" && inBar === 0) {
         if (running && autoGroove && nodes.length) {
           const controllers = nodes.filter(isHighOrder);
@@ -887,7 +1006,6 @@
     node.spikeIndex++;
     spikeTotal++;
     ui.spikeCount.textContent = String(spikeTotal);
-    triggerLyricForSpike(node);
     const outgoing = outgoingById.get(node.id) || [];
     if (outgoing.length) {
       const total = outgoing.reduce((sum, edge) => sum + edge.weight, 0) || 1;
@@ -903,6 +1021,10 @@
       }
     }
     scheduleNeuralNote(node);
+    const lyricMidi = soundMode === "raw"
+      ? rawSpikePitch(node)
+      : (isHighOrder(node) && activeStyle.instrument !== "violin" ? melodyPitch(node) : (lastMelodyMidi ?? melodyPitch(node)));
+    triggerLyricForSpike(node, lyricMidi);
   }
 
   function stepSimulation(stepSeconds) {
