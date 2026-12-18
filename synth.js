@@ -174,7 +174,15 @@
   }
 
   function loadNetwork(payload) {
-    if (!payload || !Array.isArray(payload.nodes) || !payload.nodes.length) return;
+    // Never leave the HUD in its initial loading state when an endpoint returns
+    // an empty or unexpected payload. The caller can then show a short fallback
+    // status instead of silently aborting initialization.
+    if (!payload || !Array.isArray(payload.nodes) || payload.nodes.length === 0) {
+      throw new Error("Network response contains no nodes");
+    }
+    if (!Array.isArray(payload.edges)) {
+      throw new Error("Network response contains no edge list");
+    }
     const oldById = new Map(nodes.map(node => [node.id, node]));
     nodes.length = 0;
     for (const raw of payload.nodes.slice(0, 45)) {
@@ -209,17 +217,26 @@
     setStatus(payload);
     layoutNodes();
     rebuildStaticLayer();
+    return true;
   }
 
   async function fetchNetwork() {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const response = await fetch(`/api/network?t=${Date.now()}`, { cache: "no-store" });
+      const response = await fetch(`/api/network?t=${Date.now()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      loadNetwork(await response.json());
+      const payload = await response.json();
+      loadNetwork(payload);
     } catch (error) {
       ui.status.textContent = "目前使用備援網路";
       ui.statusDot.classList.add("error");
-      console.warn("Network fetch failed:", error);
+      console.warn("Network fetch failed:", error.name === "AbortError" ? "request timed out" : error.message);
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }
 
@@ -439,10 +456,13 @@
     if (showStatus) ui.lyricStatus.textContent = "演唱已停止。";
   }
 
-  function toggleTextMode() {
+  function toggleStyleInputMode() {
     if (singing) stopSinging(false);
     inputMode = inputMode === "style" ? "lyrics" : "style";
     updateTextModeUi();
+    ui.lyricStatus.textContent = inputMode === "lyrics"
+      ? "輸入歌詞後按「開始演唱」，可跟隨神經放電與節拍朗誦。"
+      : "";
   }
 
   function handleTextAction() {
