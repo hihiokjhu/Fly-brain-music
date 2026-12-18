@@ -1,0 +1,402 @@
+{
+  "source": "flywire_sample",
+  "source_label": "FlyWire CAVE 樣本（最多 500 筆突觸）",
+  "datastack": "flywire_fafb_public",
+  "materialization_version": 783,
+  "sampled_synapses": 500,
+  "fetched_at": "2026-12-17T12:12:54.078567+00:00",
+  "nodes": [
+    {
+      "id": "720575940609562819",
+      "label": "T4a",
+      "kind": "input",
+      "weight": 11.0
+    },
+    {
+      "id": "720575940627652358",
+      "label": "DNp09",
+      "kind": "input",
+      "weight": 8.0
+    },
+    {
+      "id": "720575940622838154",
+      "label": "DNp01",
+      "kind": "input",
+      "weight": 8.0
+    },
+    {
+      "id": "720575940638156516",
+      "label": "Neuron 156516",
+      "kind": "downstream",
+      "weight": 7.0
+    },
+    {
+      "id": "720575940625741287",
+      "label": "Neuron 741287",
+      "kind": "downstream",
+      "weight": 6.0
+    },
+    {
+      "id": "720575940623551684",
+      "label": "Neuron 551684",
+      "kind": "downstream",
+      "weight": 5.0
+    },
+    {
+      "id": "720575940617736166",
+      "label": "Neuron 736166",
+      "kind": "downstream",
+      "weight": 5.0
+    },
+    {
+      "id": "720575940622488436",
+      "label": "Neuron 488436",
+      "kind": "downstream",
+      "weight": 5.0
+    },
+    {
+      "id": "720575940620356545",
+      "label": "pC1d",
+      "kind": "input",
+      "weight": 5.0
+    },
+    {
+      "id": "720575940622168052",
+      "label": "Neuron 168052",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940639465075",
+      "label": "Neuron 465075",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940620375345",
+      "label": "Neuron 375345",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940609526711",
+      "label": "Neuron 526711",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940604224791",
+      "label": "Neuron 224791",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940614927466",
+      "label": "Neuron 927466",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940610162130",
+      "label": "Neuron 162130",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940615378700",
+      "label": "Neuron 378700",
+      "kind": "downstream",
+      "weight": 4.0
+    },
+    {
+      "id": "720575940521572672",
+      "label": "Neuron 572672",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940637418549",
+      "label": "Neuron 418549",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940628031249",
+      "label": "Neuron 031249",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940628916791",
+      "label": "Neuron 916791",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940647966260",
+      "label": "Neuron 966260",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940627803241",
+      "label": "Neuron 803241",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940604201830",
+      "label": "Neuron 201830",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940583167158",
+      "label": "Neuron 167158",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940400520840",
+      "label": "Neuron 520840",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940621665263",
+      "label": "Neuron 665263",
+      "kind": "downstream",
+      "weight": 3.0
+    },
+    {
+      "id": "720575940448972224",
+      "label": "Neuron 972224",
+      "kind": "downstream",
+      "weight": 2.0
+    },
+    {
+      "id": "720575940628360506",
+      "label": "Neuron 360506",
+      "kind": "downstream",
+      "weight": 2.0
+    },
+    {
+      "id": "720575940442045686",
+      "label": "Neuron 045686",
+      "kind": "downstream",
+      "weight": 2.0
+    },
+    {
+      "id": "720575940628908548",
+      "label": "Neuron 908548",
+      "kind": "downstream",
+      "weight": 2.0
+    },
+    {
+      "id": "720575940629786624",
+      "label": "Neuron 786624",
+      "kind": "downstream",
+      "weight": 2.0
+    },
+    {
+      "id": "720575940629550577",
+      "label": "Neuron 550577",
+      "kind": "downstream",
+      "weight": 2.0
+    },
+    {
+      "id": "720575940628976956",
+      "label": "Neuron 976956",
+      "kind": "downstream",
+      "weight": 2.0
+    },
+    {
+      "id": "720575940429181899",
+      "label": "Neuron 181899",
+      "kind": "downstream",
+      "weight": 2.0
+    }
+  ],
+  "edges": [
+    {
+      "source": "720575940620356545",
+      "target": "720575940620356545",
+      "weight": 5
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940628360506",
+      "weight": 2
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940621665263",
+      "weight": 2
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940617736166",
+      "weight": 5
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940615378700",
+      "weight": 4
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940639465075",
+      "weight": 4
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940442045686",
+      "weight": 2
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940628916791",
+      "weight": 3
+    },
+    {
+      "source": "720575940620356545",
+      "target": "720575940625741287",
+      "weight": 6
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940604201830",
+      "weight": 3
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940622838154",
+      "weight": 8
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940629550577",
+      "weight": 2
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940627803241",
+      "weight": 3
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940623551684",
+      "weight": 5
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940610162130",
+      "weight": 4
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940647966260",
+      "weight": 3
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940614927466",
+      "weight": 4
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940583167158",
+      "weight": 3
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940628976956",
+      "weight": 2
+    },
+    {
+      "source": "720575940622838154",
+      "target": "720575940637418549",
+      "weight": 3
+    },
+    {
+      "source": "720575940627652358",
+      "target": "720575940622168052",
+      "weight": 4
+    },
+    {
+      "source": "720575940627652358",
+      "target": "720575940627652358",
+      "weight": 8
+    },
+    {
+      "source": "720575940627652358",
+      "target": "720575940638156516",
+      "weight": 7
+    },
+    {
+      "source": "720575940627652358",
+      "target": "720575940629786624",
+      "weight": 2
+    },
+    {
+      "source": "720575940627652358",
+      "target": "720575940448972224",
+      "weight": 2
+    },
+    {
+      "source": "720575940627652358",
+      "target": "720575940609526711",
+      "weight": 4
+    },
+    {
+      "source": "720575940627652358",
+      "target": "720575940621665263",
+      "weight": 1
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940622488436",
+      "weight": 5
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940609562819",
+      "weight": 11
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940429181899",
+      "weight": 2
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940620375345",
+      "weight": 4
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940400520840",
+      "weight": 3
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940628031249",
+      "weight": 3
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940604224791",
+      "weight": 4
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940628908548",
+      "weight": 2
+    },
+    {
+      "source": "720575940609562819",
+      "target": "720575940521572672",
+      "weight": 3
+    }
+  ]
+}
