@@ -4,4 +4,3 @@ caveclient
 pandas
 numpy
 mido
-edge-tts

@@ -6,8 +6,6 @@ demo graph, CAVE refresh runs in a daemon thread and never blocks page loading.
 
 from __future__ import annotations
 
-import asyncio
-from io import BytesIO
 import json
 import logging
 import os
@@ -17,7 +15,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, jsonify, send_from_directory
 
 BASE_DIR = Path(__file__).resolve().parent
 CACHE_PATH = BASE_DIR / "network_cache.json"
@@ -293,68 +291,6 @@ def index():
 @app.get("/synth.js")
 def synth_js():
     return send_from_directory(BASE_DIR, "synth.js", mimetype="application/javascript")
-
-
-async def _generate_tts_audio(text: str, rate: str, pitch: str) -> bytes:
-    """Generate an MP3 in memory with edge-tts; never writes audio to disk."""
-    import edge_tts
-
-    communicator = edge_tts.Communicate(
-        text=text,
-        voice="zh-TW-HsiaoChenNeural",
-        rate=rate,
-        pitch=pitch,
-    )
-    audio = BytesIO()
-    async for part in communicator.stream():
-        if part.get("type") == "audio":
-            audio.write(part.get("data", b""))
-    return audio.getvalue()
-
-
-def _tts_adjustment(value, suffix: str, minimum: int, maximum: int, default: int) -> str:
-    """Normalize numeric or CSS-like edge-tts adjustment values."""
-    if isinstance(value, (int, float)):
-        amount = round(value)
-    elif isinstance(value, str):
-        match = re.fullmatch(r"\s*([+-]?\d{1,3})\s*(?:%|Hz)?\s*", value, re.IGNORECASE)
-        if not match:
-            raise ValueError(f"{suffix} 參數格式不正確")
-        amount = int(match.group(1))
-    elif value is None:
-        amount = default
-    else:
-        raise ValueError(f"{suffix} 參數格式不正確")
-    amount = max(minimum, min(maximum, amount))
-    return f"{amount:+d}{suffix}"
-
-
-@app.post("/api/tts")
-def api_tts():
-    payload = request.get_json(silent=True) or {}
-    if not isinstance(payload, dict):
-        return jsonify(error="請提供有效的歌詞資料。"), 400
-    text = str(payload.get("text", "")).strip()
-    if not text:
-        return jsonify(error="請先輸入要演唱的歌詞。"), 400
-    if len(text) > 2000:
-        return jsonify(error="歌詞最多可輸入 2,000 個字元。"), 413
-    try:
-        rate = _tts_adjustment(payload.get("rate"), "%", -30, 50, 0)
-        pitch = _tts_adjustment(payload.get("pitch"), "Hz", -50, 50, 0)
-        audio = asyncio.run(_generate_tts_audio(text, rate, pitch))
-        if not audio:
-            raise RuntimeError("語音服務沒有產生音訊")
-        return Response(
-            audio,
-            mimetype="audio/mpeg",
-            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
-        )
-    except ValueError as exc:
-        return jsonify(error=str(exc)), 400
-    except Exception:
-        logging.exception("edge-tts generation failed")
-        return jsonify(error="真人語音暫時無法連線，請稍後再試。"), 502
 
 
 @app.get("/api/network")
