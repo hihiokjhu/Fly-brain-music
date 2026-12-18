@@ -115,6 +115,7 @@
   let audioWet = null;
   let audioMaster = null;
   let audioCompressor = null;
+  let sopranoCompressor = null;
   let sopranoNoiseBuffer = null;
   let effectRestoreTimer = null;
   const pendingInjections = [];
@@ -251,7 +252,7 @@
     if (!audioCtx || !audioMaster) return;
     const now = audioCtx.currentTime;
     audioMaster.gain.cancelScheduledValues(now);
-    audioMaster.gain.setTargetAtTime(ducked ? 0.38 : 0.78, now, 0.055);
+    audioMaster.gain.setTargetAtTime(ducked ? 0.25 : 0.78, now, 0.055);
   }
 
   function initializeAudioGraph() {
@@ -262,18 +263,24 @@
     audioWet = audioCtx.createGain();
     audioMaster = audioCtx.createGain();
     audioCompressor = audioCtx.createDynamicsCompressor();
+    sopranoCompressor = audioCtx.createDynamicsCompressor();
     const noiseLength = Math.floor(audioCtx.sampleRate * 0.06);
     sopranoNoiseBuffer = audioCtx.createBuffer(1, noiseLength, audioCtx.sampleRate);
     const noiseData = sopranoNoiseBuffer.getChannelData(0);
     for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1;
     audioFilter.type = "lowpass";
     audioFilter.Q.value = 0.7;
-    audioMaster.gain.value = voiceDucked ? 0.38 : 0.78;
+    audioMaster.gain.value = voiceDucked ? 0.25 : 0.78;
     audioCompressor.threshold.value = -16;
     audioCompressor.knee.value = 12;
     audioCompressor.ratio.value = 3;
     audioCompressor.attack.value = 0.004;
     audioCompressor.release.value = 0.18;
+    sopranoCompressor.threshold.value = -12;
+    sopranoCompressor.knee.value = 18;
+    sopranoCompressor.ratio.value = 6;
+    sopranoCompressor.attack.value = 0.003;
+    sopranoCompressor.release.value = 0.2;
     audioFilter.connect(audioMaster);
     audioFilter.connect(audioDelay);
     audioDelay.connect(audioFeedback);
@@ -281,6 +288,7 @@
     audioDelay.connect(audioWet);
     audioWet.connect(audioMaster);
     audioMaster.connect(audioCompressor);
+    sopranoCompressor.connect(audioCompressor);
     audioCompressor.connect(audioCtx.destination);
     applyAudioStyle(activeStyle, false);
   }
@@ -573,11 +581,11 @@
     return note;
   }
 
-  function playSopranoCharacter(character, midi, startAt) {
+  function playSopranoNote(character, midi, startAt) {
     if (!audioReady || !audioCtx || audioCtx.state !== "running" || !sopranoNoiseBuffer) return false;
     const now = Math.max(audioCtx.currentTime + 0.005, startAt ?? audioCtx.currentTime);
     const beat = 60 / Math.max(40, Number(ui.bpm.value) || 110);
-    const duration = Math.min(0.66, beat * 0.82);
+    const duration = Math.max(0.6, Math.min(0.72, beat * 1.1));
     const frequency = midiToFrequency(midi);
     const vowelProfiles = [
       { label: "A", formants: [800, 1250, 2800] },
@@ -603,7 +611,7 @@
       if (index === 2) oscillator.detune.setValueAtTime(3, now);
       filters[index].type = "bandpass";
       filters[index].frequency.setValueAtTime(vowel.formants[index], now);
-      filters[index].Q.setValueAtTime([5.5, 7, 8][index], now);
+      filters[index].Q.setValueAtTime([4.5, 5.5, 6.5][index], now);
       oscillator.connect(filters[index]);
       filters[index].connect(envelope);
     });
@@ -625,11 +633,12 @@
     consonantGain.connect(envelope);
 
     envelope.gain.setValueAtTime(0.0001, now);
-    envelope.gain.linearRampToValueAtTime(0.15, now + 0.045);
-    envelope.gain.setValueAtTime(0.15, now + duration * 0.72);
+    const sopranoPeak = 0.15 * 2.7;
+    envelope.gain.linearRampToValueAtTime(sopranoPeak, now + 0.045);
+    envelope.gain.setValueAtTime(sopranoPeak, now + duration * 0.72);
     envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    envelope.connect(audioCompressor || audioCtx.destination); // Soprano bypasses backing-music ducking.
-    spaceSend.gain.value = 0.055;
+    envelope.connect(sopranoCompressor || audioCompressor || audioCtx.destination); // Soprano bypasses backing-music ducking.
+    spaceSend.gain.value = 0.12;
     envelope.connect(spaceSend);
     spaceSend.connect(audioDelay || audioCtx.destination);
     registerVoice([...oscillators, vibrato, consonant], envelope,
@@ -752,7 +761,7 @@
       ? midi
       : (soundMode === "raw" ? rawSpikePitch(node) : melodyPitch(node));
     const sopranoMidi = sopranoRegister(neuralMidi);
-    const voice = playSopranoCharacter(character, sopranoMidi, time);
+    const voice = playSopranoNote(character, sopranoMidi, time);
     lyricIndex = (lyricIndex + 1) % lyricCharacters.length;
 
     if (lyricHighlightTimer !== null) window.clearTimeout(lyricHighlightTimer);
