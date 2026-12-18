@@ -24,6 +24,9 @@
     reset: document.getElementById("reset-brain"),
     stylePrompt: document.getElementById("style-prompt"),
     sunoExport: document.getElementById("suno-export"),
+    sunoPreview: document.getElementById("suno-preview"),
+    sunoPromptPreview: document.getElementById("suno-prompt-preview"),
+    copySunoPreview: document.getElementById("copy-suno-preview"),
     styleMode: document.getElementById("style-mode"),
     applyStyle: document.getElementById("apply-style"),
     restoreStyle: document.getElementById("restore-style"),
@@ -310,6 +313,29 @@
     else applyAudioStyle(activeStyle,false);
   }
 
+  async function copyTextSafely(text) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) { /* Use the selection-based fallback below. */ }
+
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.setAttribute("aria-hidden", "true");
+    helper.style.cssText = "position:fixed;left:-10000px;top:0;opacity:0;pointer-events:none";
+    document.body.appendChild(helper);
+    helper.focus();
+    helper.select();
+    helper.setSelectionRange(0, helper.value.length);
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch (_) { copied = false; }
+    helper.remove();
+    return copied;
+  }
+
   async function exportSunoPrompt() {
     const defaultLyrics = "果蠅神經閃爍，微光穿越深海，突觸化作旋律，飛向黎明之外";
     const enteredLyrics = inputMode === "lyrics" ? ui.stylePrompt.value.trim() : "";
@@ -326,29 +352,14 @@
     const tags = `Expressive Female Vocal, lyrical lead, soft piano and gentle string pad accompaniment, ${genreTag}, neural network inspired, pentatonic melody (${scaleName}), ${bpm} BPM, warm cinematic sound`;
     const prompt = `Style of Music: ${tags}\n\nLyrics (Traditional Chinese):\n${lyrics}\n\nCreative direction: Inspired by a living fruit-fly neural network. Current network activity: ${activeNodes.length} active neurons of ${nodes.length}; cumulative spikes ${spikeTotal}; most active neurons: ${activeLabels}. Translate the pulsing activity into a lyrical, elegant vocal melody with a calm, spacious accompaniment.`;
 
-    // Open synchronously within the click gesture so popup blockers permit the new tab.
-    window.open("https://suno.com", "_blank", "noopener,noreferrer");
+    ui.sunoPromptPreview.value = prompt;
+    ui.sunoPreview.hidden = false;
     let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(prompt);
-        copied = true;
-      }
-    } catch (_) { /* Fall back to the legacy clipboard path below. */ }
-    if (!copied) {
-      const helper = document.createElement("textarea");
-      helper.value = prompt;
-      helper.setAttribute("readonly", "");
-      helper.style.position = "fixed";
-      helper.style.opacity = "0";
-      document.body.appendChild(helper);
-      helper.select();
-      try { copied = document.execCommand("copy"); } catch (_) { copied = false; }
-      helper.remove();
-    }
+    try { copied = await copyTextSafely(prompt); } catch (_) { copied = false; }
     ui.status.textContent = copied
-      ? "✅ 已複製神經元曲風與歌詞，正在開啟 Suno..."
-      : "Suno 已開啟；剪貼簿無法存取，請確認瀏覽器權限。";
+      ? "✅ 已成功複製至剪貼簿！正在前往 Suno..."
+      : "複製未成功，請從下方提示詞預覽手動選取複製。正在前往 Suno...";
+    window.setTimeout(() => window.open("https://suno.com", "_blank", "noopener"), 400);
   }
   function toggleStyleInputMode() {
     inputMode=inputMode==="style"?"lyrics":"style"; updateTextModeUi();
@@ -834,6 +845,10 @@
   ui.applyStyle.addEventListener("click", handleTextAction);
   ui.restoreStyle.addEventListener("click", restoreDefaultStyle);
   ui.sunoExport.addEventListener("click", exportSunoPrompt);
+  ui.copySunoPreview.addEventListener("click", async () => {
+    const copied = await copyTextSafely(ui.sunoPromptPreview.value);
+    ui.status.textContent = copied ? "✅ 已成功複製至剪貼簿！" : "複製失敗，請手動選取提示詞。";
+  });
   ui.stylePrompt.addEventListener("keydown", event => {
     if (event.key === "Enter" && inputMode === "style") handleTextAction();
   });

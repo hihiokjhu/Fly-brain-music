@@ -51,6 +51,10 @@
     #restore-style:enabled { color:#d7e9ee; border-color:rgba(143,220,230,.55) }
     #restore-style:disabled { opacity:.42; cursor:not-allowed }
     .style-summary { margin:8px 0 0; color:#95b4c2; font:10px/1.5 ui-monospace,monospace }
+    .suno-preview { margin-top:8px; padding:8px; border:1px solid rgba(104,229,255,.2); border-radius:5px; background:rgba(4,10,16,.72) }
+    .suno-preview-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; color:#9fc6d5; font:10px ui-monospace,monospace }
+    .suno-preview textarea { display:block; width:100%; min-height:74px; max-height:14vh; overflow:auto; resize:vertical; padding:7px; border:1px solid rgba(119,215,238,.2); border-radius:4px; color:#cce4ed; background:#071019; font:10px/1.45 ui-monospace,monospace }
+    .suno-preview a { margin-left:auto; color:var(--cyan); text-decoration:none }
     button:disabled { opacity:.5; cursor:wait }
     .control-group { min-width:0 }.control-head { display:flex; justify-content:space-between; margin-bottom:7px; color:#9cb3bf; font:9px ui-monospace,monospace; letter-spacing:.12em; text-transform:uppercase }
     input[type=range] { width:100%; accent-color:var(--cyan); cursor:pointer }
@@ -121,6 +125,10 @@
       </div>
       <button id="suno-export" class="suno-export" type="button">🔗 用 Suno AI 生成真人版</button>
       <p id="style-summary" class="style-summary" role="status" aria-live="polite">目前曲風：自然五聲｜音階 C 大調五聲、triangle 波、低通 10000 Hz、Delay 0.22 s（回授 0.12／濕音 0.08）、LIF 放電率 ×1.00｜預設音色。</p>
+      <div id="suno-preview" class="suno-preview" hidden>
+        <div class="suno-preview-head"><span>提示詞預覽（可直接選取複製）</span><button id="copy-suno-preview" type="button">複製提示詞</button><a href="https://suno.com" target="_blank" rel="noopener">手動開啟 Suno ↗</a></div>
+        <textarea id="suno-prompt-preview" readonly aria-label="Suno 提示詞預覽"></textarea>
+      </div>
     </div>
   </section>
   <script src="/synth.js"></script>
