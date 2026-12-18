@@ -24,6 +24,7 @@
     reset: document.getElementById("reset-brain"),
     stylePrompt: document.getElementById("style-prompt"),
     applyStyle: document.getElementById("apply-style"),
+    restoreStyle: document.getElementById("restore-style"),
     styleSummary: document.getElementById("style-summary"),
     panel: document.querySelector(".controls"),
     panelToggle: document.getElementById("panel-toggle"),
@@ -53,6 +54,12 @@
     jazz: { name: "Jazz 爵士", scale: "mixolydian", waveform: "triangle", cutoff: 4800, delay: 0.28, feedback: 0.27, wet: 0.18, firingRate: 1.0, detail: "Mixolydian 音階・三角波・暖亮濾波・短回聲・放電 ×1.00" },
     lofi: { name: "Lofi 放鬆", scale: "minorPent", waveform: "triangle", cutoff: 1900, delay: 0.36, feedback: 0.22, wet: 0.2, firingRate: 0.78, detail: "小調五聲・三角波・暖低通・柔和回聲・放電 ×0.78" },
   };
+  const DEFAULT_SETTINGS = Object.freeze({
+    style: Object.freeze({ name: "自然五聲", scale: "chordPent", waveform: "triangle", cutoff: 10000, delay: 0.22, feedback: 0.12, wet: 0.08, firingRate: 1, detail: "和弦五聲・三角波・自然低通・輕回聲・放電 ×1.00" }),
+    scale: ui.scale.value,
+    bpm: Number(ui.bpm.value),
+    summary: "目前曲風：自然五聲｜音階 C 大調五聲、triangle 波、低通 10000 Hz、Delay 0.22 s（回授 0.12／濕音 0.08）、LIF 放電率 ×1.00｜預設音色。",
+  });
   const RANDOM_STYLE_KEYS = ["ambient", "jazz", "lofi", "game8bit"];
   const HIGH_ORDER_TYPES = new Set(["t4a", "dnp09", "dnp01", "pC1d".toLowerCase()]);
   const MAX_POLYPHONY = 6;
@@ -87,7 +94,8 @@
   let lastChordStep = -1;
   let autoGroove = false;
   let soundMode = "composer";
-  let activeStyle = { name: "自然五聲", scale: "chordPent", waveform: "triangle", cutoff: 10000, delay: 0.22, feedback: 0.12, wet: 0.08, firingRate: 1, detail: "和弦五聲・三角波・自然低通・輕回聲・放電 ×1.00" };
+  let activeStyle = { ...DEFAULT_SETTINGS.style };
+  let styleApplied = false;
   let audioFilter = null;
   let audioDelay = null;
   let audioFeedback = null;
@@ -278,6 +286,26 @@
     }
     fadeVoicesOut(0.075);
     applyAudioStyle(style, true);
+    styleApplied = true;
+    ui.restoreStyle.disabled = false;
+  }
+
+  function restoreDefaultStyle() {
+    if (!styleApplied) return;
+    fadeVoicesOut(0.075);
+    ui.stylePrompt.value = "";
+    ui.scale.value = DEFAULT_SETTINGS.scale;
+    ui.bpm.value = String(DEFAULT_SETTINGS.bpm);
+    ui.bpmValue.textContent = String(DEFAULT_SETTINGS.bpm);
+    applyAudioStyle({ ...DEFAULT_SETTINGS.style }, true);
+    ui.styleSummary.textContent = DEFAULT_SETTINGS.summary;
+    styleApplied = false;
+    ui.restoreStyle.disabled = true;
+    chordIndex = 0;
+    progressionIndex = 0;
+    lastMelodyMidi = null;
+    lastChordStep = -1;
+    resetAudioClock();
   }
 
   function melodyPitch(node) {
@@ -747,6 +775,7 @@
     ui.autoGroove.textContent = `Auto-Groove ${autoGroove ? "ON" : "OFF"}`;
   });
   ui.applyStyle.addEventListener("click", applyStyleKeyword);
+  ui.restoreStyle.addEventListener("click", restoreDefaultStyle);
   ui.stylePrompt.addEventListener("keydown", event => {
     if (event.key === "Enter") applyStyleKeyword();
   });
