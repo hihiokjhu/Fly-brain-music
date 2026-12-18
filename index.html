@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05070b">
-  <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <title>NEURO//SONIC — FlyWire 即時神經聲景</title>
   <style>
     :root { color-scheme: dark; --bg:#05070b; --panel:rgba(10,15,25,.92); --line:rgba(127,210,235,.2); --cyan:#68e5ff; --mint:#73ffc6; --violet:#a78bfa; --muted:#7c92a2; --text:#e6f7ff; }
@@ -31,16 +30,22 @@
     #sound-mode { min-width:164px; color:#071219; background:var(--cyan); border-color:var(--cyan) }
     #reset-brain { color:#ffe1d9; background:#321914; border-color:rgba(255,142,112,.65) }
     #reset-brain:hover { color:#190906; background:#ff9a7c; border-color:#ff9a7c }
+    .style-controls { grid-column:1/-1; padding-top:10px; border-top:1px solid rgba(102,205,229,.14) }
+    .style-entry { display:grid; grid-template-columns:120px minmax(180px,1fr) auto; gap:9px; align-items:center }
+    .style-entry label { color:#9cb3bf; font:9px ui-monospace,monospace; letter-spacing:.12em; text-transform:uppercase }
+    .style-entry input { width:100%; min-width:0; min-height:38px; padding:0 11px; border:1px solid rgba(119,215,238,.3); border-radius:5px; color:var(--text); background:#0c1720; font:11px ui-monospace,monospace }
+    .style-entry input:focus { outline:1px solid var(--cyan); border-color:var(--cyan) }
+    .style-summary { margin:8px 0 0; color:#95b4c2; font:10px/1.5 ui-monospace,monospace }
     button:disabled { opacity:.5; cursor:wait }
     .control-group { min-width:0 }.control-head { display:flex; justify-content:space-between; margin-bottom:7px; color:#9cb3bf; font:9px ui-monospace,monospace; letter-spacing:.12em; text-transform:uppercase }
     input[type=range] { width:100%; accent-color:var(--cyan); cursor:pointer }
     select { width:100%; min-height:38px; padding:0 10px; cursor:pointer }
     .actions { display:flex; gap:7px }
-    .hint { position:fixed; z-index:1; bottom:103px; left:50%; transform:translateX(-50%); color:#91a9b6; font:10px ui-monospace,monospace; letter-spacing:.1em; text-align:center; text-shadow:0 1px 8px #000 }
+    .hint { position:fixed; z-index:1; bottom:210px; left:50%; transform:translateX(-50%); color:#91a9b6; font:10px ui-monospace,monospace; letter-spacing:.1em; text-align:center; text-shadow:0 1px 8px #000 }
     .corner { position:fixed; z-index:1; bottom:29px; color:#496272; font:9px ui-monospace,monospace; letter-spacing:.12em }
     .corner.left { left:24px }.corner.right { right:24px; text-align:right }
     @media(max-width:1150px) and (min-width:721px) { .controls{grid-template-columns:auto minmax(135px,1fr) minmax(125px,.9fr) minmax(105px,.7fr)} }
-    @media(max-width:720px) { .topbar{top:14px;left:15px;right:15px}.telemetry{gap:5px}.badge{padding:7px 8px;font-size:9px}#status{max-width:min(50vw,230px)}.subtitle{max-width:220px}.controls{grid-template-columns:1fr 1fr;gap:12px;bottom:13px;padding:12px}.actions{grid-column:1/-1;justify-content:stretch}.actions button{flex:1}#sound-mode{min-width:0}.hint{bottom:128px;width:90%;line-height:1.6}.corner{display:none} }
+    @media(max-width:720px) { .topbar{top:14px;left:15px;right:15px}.telemetry{gap:5px}.badge{padding:7px 8px;font-size:9px}#status{max-width:min(50vw,230px)}.subtitle{max-width:220px}.controls{grid-template-columns:1fr 1fr;gap:12px;bottom:13px;padding:12px}.actions{grid-column:1/-1;justify-content:stretch}.actions button{flex:1}#sound-mode{min-width:0}.style-entry{grid-template-columns:1fr auto}.style-entry label{grid-column:1/-1}.style-entry button{padding:0 9px}.hint{display:none}.corner{display:none} }
     @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important;transition:none!important } }
   </style>
 </head>
@@ -89,6 +94,14 @@
     <button id="sound-mode" type="button" aria-label="切換聲音模式" aria-pressed="true">模式：旋律作曲</button>
     <button id="refresh-button" title="背景重新下載最多 500 筆突觸樣本">↻ 更新連線</button>
     <button id="reset-brain" type="button" title="清空神經狀態與待播音符">⏹ 靜止歸零</button>
+    <div class="style-controls">
+      <div class="style-entry">
+        <label for="style-prompt">AI 曲風關鍵字</label>
+        <input id="style-prompt" type="text" maxlength="80" placeholder="賽博龐克、深海療癒、8-bit 遊戲、緊張戰鬥" aria-label="輸入曲風關鍵字">
+        <button id="apply-style" type="button">✦ 套用 AI 曲風</button>
+      </div>
+      <p id="style-summary" class="style-summary" role="status" aria-live="polite">目前曲風：自然五聲｜本地語意映射，不呼叫外部 AI API。</p>
+    </div>
   </section>
   <script src="/synth.js"></script>
 </body>

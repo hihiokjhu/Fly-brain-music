@@ -22,6 +22,9 @@
     autoGroove: document.getElementById("auto-groove"),
     soundMode: document.getElementById("sound-mode"),
     reset: document.getElementById("reset-brain"),
+    stylePrompt: document.getElementById("style-prompt"),
+    applyStyle: document.getElementById("apply-style"),
+    styleSummary: document.getElementById("style-summary"),
   };
 
   const ROOTS = { C: 60, D: 62, Eb: 63, F: 65, G: 67, A: 69 };
@@ -32,6 +35,23 @@
     { name: "Am7", root: 57, tones: [0, 3, 7, 10], scale: [0, 3, 5, 7, 10] },
     { name: "Fmaj7", root: 53, tones: [0, 4, 7, 11], scale: [0, 2, 4, 7, 9] },
   ];
+  const STYLE_SCALES = {
+    chordPent: null,
+    majorPent: [0, 2, 4, 7, 9],
+    minorPent: [0, 3, 5, 7, 10],
+    chiptune: [0, 2, 4, 7, 11],
+    phrygian: [0, 1, 5, 7, 8],
+    mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  };
+  const STYLE_PRESETS = {
+    cyberpunk: { name: "Cyberpunk 電子", scale: "minorPent", waveform: "sawtooth", cutoff: 3800, delay: 0.18, feedback: 0.28, wet: 0.18, firingRate: 1.16, detail: "小調五聲・鋸齒波・較亮低通・短回聲・放電 ×1.16" },
+    ambient: { name: "Ambient 深海療癒", scale: "chordPent", waveform: "sine", cutoff: 1500, delay: 0.54, feedback: 0.32, wet: 0.25, firingRate: 0.65, detail: "和弦五聲・正弦波・柔和低通・長回聲・放電 ×0.65" },
+    game8bit: { name: "8-bit 復古遊戲", scale: "chiptune", waveform: "square", cutoff: 7500, delay: 0.12, feedback: 0.18, wet: 0.1, firingRate: 1.05, detail: "遊戲五聲・方波・明亮濾波・短回聲・放電 ×1.05" },
+    tense: { name: "Tense 緊張科幻", scale: "phrygian", waveform: "sawtooth", cutoff: 2700, delay: 0.24, feedback: 0.32, wet: 0.2, firingRate: 1.38, detail: "弗里吉亞音階・鋸齒波・窄低通・回聲・放電 ×1.38" },
+    jazz: { name: "Jazz 爵士", scale: "mixolydian", waveform: "triangle", cutoff: 4800, delay: 0.28, feedback: 0.27, wet: 0.18, firingRate: 1.0, detail: "Mixolydian 音階・三角波・暖亮濾波・短回聲・放電 ×1.00" },
+    lofi: { name: "Lofi 放鬆", scale: "minorPent", waveform: "triangle", cutoff: 1900, delay: 0.36, feedback: 0.22, wet: 0.2, firingRate: 0.78, detail: "小調五聲・三角波・暖低通・柔和回聲・放電 ×0.78" },
+  };
+  const RANDOM_STYLE_KEYS = ["ambient", "jazz", "lofi", "game8bit"];
   const HIGH_ORDER_TYPES = new Set(["t4a", "dnp09", "dnp01", "pC1d".toLowerCase()]);
   const MAX_POLYPHONY = 6;
   const VOICE_COOLDOWN_MS = 120;
@@ -65,6 +85,14 @@
   let lastChordStep = -1;
   let autoGroove = false;
   let soundMode = "composer";
+  let activeStyle = { name: "自然五聲", scale: "chordPent", waveform: "triangle", cutoff: 10000, delay: 0.22, feedback: 0.12, wet: 0.08, firingRate: 1, detail: "和弦五聲・三角波・自然低通・輕回聲・放電 ×1.00" };
+  let audioFilter = null;
+  let audioDelay = null;
+  let audioFeedback = null;
+  let audioWet = null;
+  let audioMaster = null;
+  let audioCompressor = null;
+  let effectRestoreTimer = null;
   const pendingInjections = [];
   let running = true;
   let previousTime = 0;
@@ -177,13 +205,87 @@
     return 440 * (2 ** ((midi - 69) / 12));
   }
 
+  function initializeAudioGraph() {
+    if (audioFilter) return;
+    audioFilter = audioCtx.createBiquadFilter();
+    audioDelay = audioCtx.createDelay(1.5);
+    audioFeedback = audioCtx.createGain();
+    audioWet = audioCtx.createGain();
+    audioMaster = audioCtx.createGain();
+    audioCompressor = audioCtx.createDynamicsCompressor();
+    audioFilter.type = "lowpass";
+    audioFilter.Q.value = 0.7;
+    audioMaster.gain.value = 0.78;
+    audioCompressor.threshold.value = -16;
+    audioCompressor.knee.value = 12;
+    audioCompressor.ratio.value = 3;
+    audioCompressor.attack.value = 0.004;
+    audioCompressor.release.value = 0.18;
+    audioFilter.connect(audioMaster);
+    audioFilter.connect(audioDelay);
+    audioDelay.connect(audioFeedback);
+    audioFeedback.connect(audioDelay);
+    audioDelay.connect(audioWet);
+    audioWet.connect(audioMaster);
+    audioMaster.connect(audioCompressor);
+    audioCompressor.connect(audioCtx.destination);
+    applyAudioStyle(activeStyle, false);
+  }
+
+  function applyAudioStyle(style, transition = true) {
+    activeStyle = { ...style };
+    if (effectRestoreTimer !== null) {
+      window.clearTimeout(effectRestoreTimer);
+      effectRestoreTimer = null;
+    }
+    if (audioFilter && audioCtx) {
+      const now = audioCtx.currentTime;
+      const smooth = transition ? 0.14 : 0.01;
+      audioFilter.frequency.setTargetAtTime(activeStyle.cutoff, now, smooth);
+      audioDelay.delayTime.setTargetAtTime(activeStyle.delay, now, smooth);
+      audioFeedback.gain.setTargetAtTime(activeStyle.feedback, now, smooth);
+      audioWet.gain.setTargetAtTime(activeStyle.wet, now, smooth);
+    }
+    const scaleNames = { chordPent: "和弦五聲", majorPent: "大調五聲", minorPent: "小調五聲", chiptune: "晶片遊戲五聲", phrygian: "弗里吉亞", mixolydian: "Mixolydian" };
+    ui.styleSummary.textContent = `目前曲風：${activeStyle.name}｜音階 ${scaleNames[activeStyle.scale] || activeStyle.scale}、${activeStyle.waveform} 波、低通 ${activeStyle.cutoff} Hz、Delay ${activeStyle.delay.toFixed(2)} s（回授 ${activeStyle.feedback.toFixed(2)}／濕音 ${activeStyle.wet.toFixed(2)}）、LIF 放電率 ×${activeStyle.firingRate.toFixed(2)}｜本地關鍵字映射，不呼叫外部 AI API。`;
+  }
+
+  function resolveStyleKeyword(rawText) {
+    const text = rawText.normalize("NFKC").trim().toLowerCase();
+    if (!text) return null;
+    const matches = [
+      ["game8bit", /8[\s-]?bit|8\s*位|復古|复古|遊戲|游戏|retro|pixel|chiptune/],
+      ["cyberpunk", /cyber\s*punk|賽博龐克|赛博朋克|電子|电子|電音|电音|synthwave|electronic/],
+      ["ambient", /ambient|療癒|疗愈|治癒|治愈|深海|海洋|海底|deep[ -]?sea|healing|underwater|ocean|calm|meditat|放空/],
+      ["tense", /緊張|紧张|懸疑|悬疑|戰鬥|战斗|科幻|tense|suspense|thriller|combat|sci[ -]?fi/],
+      ["jazz", /爵士|jazz|swing|bossa/],
+      ["lofi", /lo[ -]?fi|放鬆|放松|舒壓|舒压|chill|relax/],
+    ];
+    const match = matches.find(([, pattern]) => pattern.test(text));
+    if (match) return { ...STYLE_PRESETS[match[0]] };
+    const randomKey = RANDOM_STYLE_KEYS[Math.floor(Math.random() * RANDOM_STYLE_KEYS.length)];
+    return { ...STYLE_PRESETS[randomKey], name: `隨機和諧生成 · ${STYLE_PRESETS[randomKey].name}` };
+  }
+
+  function applyStyleKeyword() {
+    const style = resolveStyleKeyword(ui.stylePrompt.value);
+    if (!style) {
+      ui.styleSummary.textContent = "請先輸入曲風關鍵字，例如：賽博龐克、深海療癒或 8-bit 遊戲。";
+      ui.stylePrompt.focus();
+      return;
+    }
+    fadeVoicesOut(0.075);
+    applyAudioStyle(style, true);
+  }
+
   function melodyPitch(node) {
     const chord = CHORDS[chordIndex];
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
     const base = chord.root + keyShift;
+    const scale = STYLE_SCALES[activeStyle.scale] || chord.scale;
     const pool = [];
     for (let octave = 0; octave <= 2; octave++) {
-      for (const degree of chord.scale) pool.push(base + degree + octave * 12);
+      for (const degree of scale) pool.push(base + degree + octave * 12);
     }
     let anchor;
     if (lastMelodyMidi == null) {
@@ -205,9 +307,10 @@
 
   function rawSpikePitch(node) {
     const root = ROOTS[ui.scale.value] || ROOTS.C;
-    const degree = Math.abs(hashString(node.id)) % RAW_PENTATONIC.length;
+    const scale = STYLE_SCALES[activeStyle.scale] || RAW_PENTATONIC;
+    const degree = Math.abs(hashString(node.id)) % scale.length;
     const octave = 3 + (Math.abs(hashString(node.id + node.label)) % 3);
-    return root + RAW_PENTATONIC[degree] + (octave - 4) * 12;
+    return root + scale[degree] + (octave - 4) * 12;
   }
 
   function hashString(text) {
@@ -216,7 +319,7 @@
     return hash | 0;
   }
 
-  function playNote(freq, velocity = 0.55, startAt = null, duration = NOTE_DURATION_SECONDS, type = "triangle") {
+  function playNote(freq, velocity = 0.55, startAt = null, duration = NOTE_DURATION_SECONDS, type = activeStyle.waveform) {
     if (!audioReady || !audioCtx || audioCtx.state !== "running" || performance.now() < audioMutedUntil || activeVoices >= MAX_POLYPHONY) return;
     const oscillator = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -225,14 +328,14 @@
     const attack = Math.min(0.025, duration * 0.12);
     const releaseStart = Math.max(now + attack, now + duration - Math.min(0.28, duration * 0.3));
 
-    oscillator.type = type;
+    oscillator.type = type || activeStyle.waveform;
     oscillator.frequency.setValueAtTime(freq, now);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peak, now + attack);
     gain.gain.setValueAtTime(peak, releaseStart);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(audioFilter || audioCtx.destination);
     activeVoices++;
     const voice = { oscillator, gain };
     activeVoiceNodes.add(voice);
@@ -279,7 +382,7 @@
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
     const duration = 60 / Number(ui.bpm.value) * 2;
     for (const interval of chord.tones) {
-      playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.48, grid.time, duration, "triangle");
+      playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.48, grid.time, duration);
     }
     node.lastVoiceAt = performance.now();
   }
@@ -290,7 +393,7 @@
     if (soundMode === "raw") {
       node.lastVoiceAt = now;
       const velocity = Math.min(0.72, 0.27 + Math.log1p(node.strength) * 0.14);
-      playNote(midiToFrequency(rawSpikePitch(node)), velocity, audioCtx.currentTime, NOTE_DURATION_SECONDS, "triangle");
+      playNote(midiToFrequency(rawSpikePitch(node)), velocity, audioCtx.currentTime, NOTE_DURATION_SECONDS);
       return;
     }
     if (now - node.lastVoiceAt < VOICE_COOLDOWN_MS) return;
@@ -302,7 +405,7 @@
     node.lastVoiceAt = now;
     const midi = melodyPitch(node);
     const velocity = Math.min(0.72, 0.27 + Math.log1p(node.strength) * 0.14);
-    playNote(midiToFrequency(midi), velocity, grid.time, NOTE_DURATION_SECONDS, "triangle");
+    playNote(midiToFrequency(midi), velocity, grid.time, NOTE_DURATION_SECONDS);
   }
 
   function scheduleBass(time, force = false) {
@@ -310,7 +413,7 @@
     if (!active && !force) return;
     const chord = CHORDS[chordIndex];
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
-    playNote(midiToFrequency(chord.root + keyShift - 24), 0.48, time, 60 / Number(ui.bpm.value) * 0.72, "triangle");
+    playNote(midiToFrequency(chord.root + keyShift - 24), 0.48, time, 60 / Number(ui.bpm.value) * 0.72);
   }
 
   function runAudioClock() {
@@ -345,14 +448,19 @@
     clockTimer = window.setInterval(runAudioClock, 20);
   }
 
-  function stopScheduledVoices() {
+  function fadeVoicesOut(seconds = 0.06) {
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
     for (const { oscillator, gain } of activeVoiceNodes) {
       gain.gain.cancelScheduledValues(now);
-      gain.gain.setTargetAtTime(0.0001, now, 0.012);
-      try { oscillator.stop(now + 0.06); } catch (_) { /* Already stopped. */ }
+      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + seconds);
+      try { oscillator.stop(now + seconds + 0.005); } catch (_) { /* Already stopped. */ }
     }
+  }
+
+  function stopScheduledVoices() {
+    fadeVoicesOut(0.06);
   }
 
   function setSoundMode(mode) {
@@ -375,6 +483,21 @@
   function resetBrain() {
     // Stop both currently sounding voices and notes scheduled for a later audio time.
     stopScheduledVoices();
+    if (audioCtx && audioWet && audioFeedback) {
+      const now = audioCtx.currentTime;
+      audioWet.gain.cancelScheduledValues(now);
+      audioFeedback.gain.cancelScheduledValues(now);
+      audioWet.gain.setTargetAtTime(0, now, 0.008);
+      audioFeedback.gain.setTargetAtTime(0, now, 0.008);
+      if (effectRestoreTimer !== null) window.clearTimeout(effectRestoreTimer);
+      effectRestoreTimer = window.setTimeout(() => {
+        if (!audioCtx || !audioWet || !audioFeedback) return;
+        const restoreAt = audioCtx.currentTime;
+        audioFeedback.gain.setTargetAtTime(activeStyle.feedback, restoreAt, 0.04);
+        audioWet.gain.setTargetAtTime(activeStyle.wet, restoreAt, 0.04);
+        effectRestoreTimer = null;
+      }, 140);
+    }
     pendingInjections.length = 0;
     photons.length = 0;
     for (const edge of edges) edge.pulse = 0;
@@ -416,6 +539,7 @@
     try {
       // Construct and resume directly inside the user gesture for browser permission policies.
       audioCtx = new AudioContextClass();
+      initializeAudioGraph();
       const resumePromise = audioCtx.resume();
       audioReady = true;
       audioMutedUntil = performance.now() + 300;
@@ -484,7 +608,7 @@
       node.current *= Math.exp(-stepSeconds * 3.2);
       if (node.refractory > 0) continue;
       node.v += (stepSeconds / tau) * (-node.v + node.current);
-      if (node.v >= threshold) fire(node);
+      if (node.v >= threshold / Math.max(0.3, activeStyle.firingRate)) fire(node);
     }
     for (const photon of photons) photon.p += stepSeconds * photon.speed;
     for (let i = photons.length - 1; i >= 0; i--) if (photons[i].p >= 1) photons.splice(i, 1);
@@ -619,6 +743,10 @@
     autoGroove = !autoGroove;
     ui.autoGroove.setAttribute("aria-pressed", String(autoGroove));
     ui.autoGroove.textContent = `Auto-Groove ${autoGroove ? "ON" : "OFF"}`;
+  });
+  ui.applyStyle.addEventListener("click", applyStyleKeyword);
+  ui.stylePrompt.addEventListener("keydown", event => {
+    if (event.key === "Enter") applyStyleKeyword();
   });
   ui.soundMode.addEventListener("click", () => {
     setSoundMode(soundMode === "composer" ? "raw" : "composer");
