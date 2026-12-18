@@ -416,6 +416,7 @@
     lyricCharacters = characters;
     lyricIndex = 0;
     lastSopranoBeatIndex = -1;
+    fadeVoicesOut(0.035);
     ui.restoreStyle.disabled = false;
     startAudio();
     if (!audioCtx || !audioCompressor) {
@@ -588,9 +589,9 @@
     const duration = Math.max(0.6, Math.min(0.72, beat * 1.1));
     const frequency = midiToFrequency(midi);
     const vowelProfiles = [
-      { label: "A", formants: [800, 1250, 2800] },
-      { label: "O", formants: [500, 950, 2450] },
-      { label: "U", formants: [350, 800, 2200] },
+      { label: "A", formants: [750, 1250, 2800] },
+      { label: "O", formants: [500, 900, 2450] },
+      { label: "U", formants: [320, 800, 2200] },
       { label: "E", formants: [520, 1850, 2700] },
       { label: "I", formants: [310, 2200, 3000] },
     ];
@@ -610,8 +611,13 @@
       oscillator.frequency.setValueAtTime(frequency, now);
       if (index === 2) oscillator.detune.setValueAtTime(3, now);
       filters[index].type = "bandpass";
-      filters[index].frequency.setValueAtTime(vowel.formants[index], now);
-      filters[index].Q.setValueAtTime([4.5, 5.5, 6.5][index], now);
+      if (index < 2) {
+        filters[index].frequency.setValueAtTime(index === 0 ? 320 : 800, now);
+        filters[index].frequency.exponentialRampToValueAtTime(vowel.formants[index], now + 0.15);
+      } else {
+        filters[index].frequency.setValueAtTime(vowel.formants[index], now);
+      }
+      filters[index].Q.setValueAtTime(11, now);
       oscillator.connect(filters[index]);
       filters[index].connect(envelope);
     });
@@ -622,9 +628,9 @@
     oscillators.forEach(oscillator => vibratoDepth.connect(oscillator.frequency));
 
     consonant.buffer = sopranoNoiseBuffer;
-    consonantFilter.type = "bandpass";
-    consonantFilter.frequency.setValueAtTime(Math.min(6500, vowel.formants[1] + 2100), now);
-    consonantFilter.Q.setValueAtTime(0.8, now);
+    consonantFilter.type = "highpass";
+    consonantFilter.frequency.setValueAtTime(3000, now);
+    consonantFilter.Q.setValueAtTime(0.7, now);
     consonantGain.gain.setValueAtTime(0.0001, now);
     consonantGain.gain.linearRampToValueAtTime(0.012, now + 0.006);
     consonantGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
@@ -678,9 +684,10 @@
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
     const toneIndex = Math.abs(hashString(node.id + node.spikeIndex)) % 3;
     const interval = chord.tones[toneIndex];
-    const midi = chord.root + keyShift - 12 + interval;
-    playNote(midiToFrequency(midi), 0.2, time, duration, "triangle");
-    return midi + 12;
+    const singingPad = singing;
+    const midi = chord.root + keyShift - (singingPad ? 24 : 12) + interval;
+    playNote(midiToFrequency(midi), singingPad ? 0.1 : 0.2, time, duration, singingPad ? "sine" : "triangle");
+    return midi + (singingPad ? 24 : 12);
   }
 
   function schedulePadBeat(time, beatInBar) {
@@ -688,7 +695,9 @@
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
     const interval = chord.tones[beatInBar % 3];
     const beat = 60 / Number(ui.bpm.value);
-    playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.19, time, beat * 1.25, "triangle");
+    const singingPad = singing;
+    const midi = chord.root + keyShift - (singingPad ? 24 : 12) + interval;
+    playNote(midiToFrequency(midi), singingPad ? 0.1 : 0.19, time, beat * 1.25, singingPad ? "sine" : "triangle");
   }
 
   function scheduleChord(node, grid) {
@@ -700,7 +709,11 @@
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
     const beat = 60 / Number(ui.bpm.value);
     const duration = beat * 2;
-    if (activeStyle.instrument === "pad" || singing) {
+    if (singing) {
+      for (const interval of chord.tones.slice(0, 3)) {
+        playNote(midiToFrequency(chord.root + keyShift - 24 + interval), 0.1, grid.time, duration * 1.1, "sine");
+      }
+    } else if (activeStyle.instrument === "pad") {
       for (const interval of chord.tones.slice(0, 3)) {
         playNote(midiToFrequency(chord.root + keyShift - 12 + interval), 0.24, grid.time, duration, "triangle");
       }
@@ -710,7 +723,7 @@
       }
     }
     node.lastVoiceAt = performance.now();
-    return chord.root + keyShift + 12;
+    return singing ? chord.root + keyShift + 24 : chord.root + keyShift + 12;
   }
 
   function scheduleNeuralNote(node) {
@@ -778,7 +791,14 @@
     if (!active && !force) return;
     const chord = CHORDS[chordIndex];
     const keyShift = (ROOTS[ui.scale.value] || ROOTS.C) - ROOTS.C;
-    playNote(midiToFrequency(chord.root + keyShift - 24), 0.48, time, 60 / Number(ui.bpm.value) * 0.72);
+    const singingPad = singing;
+    playNote(
+      midiToFrequency(chord.root + keyShift - (singingPad ? 36 : 24)),
+      singingPad ? 0.12 : 0.48,
+      time,
+      60 / Number(ui.bpm.value) * 0.72,
+      singingPad ? "sine" : activeStyle.waveform,
+    );
   }
 
   function runAudioClock() {
